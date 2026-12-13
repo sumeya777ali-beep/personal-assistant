@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block container_class %}auth-container{% endblock %}
+{% block content %}
+<div class="card card-blue">
+    <h1>Log In</h1>
+    {% if error %}<div class="message message-error">{{ error }}</div>{% endif %}
+    <form method="POST">
+        <div class="form-group"><label>Email</label><input type="email" name="email" value="{{ form.get('email', '') }}" required></div>
+        <div class="form-group"><label>Password</label><input type="password" name="password" required></div>
+        <button type="submit" class="btn btn-blue">Log In</button>
+    </form>
+    <p class="hint">New user? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+</div>
+{% endblock %}

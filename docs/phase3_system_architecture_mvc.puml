@@ -1,0 +1,66 @@
+@startuml phase3_system_architecture_mvc
+title Phase 3 System Architecture — Web MVC & Subsystem Components (Ch6 & Ch7)
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam RoundCorner 10
+
+actor "User\n(Web Browser)" as Browser
+actor "System Clock\n(before_request)" as Clock
+
+package "Presentation Layer — VIEW" #FFEAF2 {
+  component "Jinja2 HTML Templates\n(13 Unified Views)" as Views
+  component "Light Pastel Stylesheet\n(static/style)" as CSS
+  Views ..> CSS : uses
+}
+
+package "Control Layer — CONTROLLER" #F2EBFF {
+  component "Flask App Entry & Guard\n(Session 30m + Clock Runner)" as AppGuard
+  component "AuthController\n(Register, Login, Profile, Password)" as AuthC
+  component "PlannerController\n(Appointments, Tasks, Goals, Events)" as PlanC
+  component "FinanceController\n(Budgets, Categories, Expenses)" as FinC
+  component "DashboardController\n(Dashboard, Summaries, Notifications)" as DashC
+
+  AppGuard --> AuthC
+  AppGuard --> PlanC
+  AppGuard --> FinC
+  AppGuard --> DashC
+}
+
+package "Business & Data Layer — MODEL" #E3F9EC {
+  component "Auth & Session Domain\n(User, Session)" as AuthM
+  component "Planner Domain & Services\n(PlannerItem, ConflictChecker,\nReminderScheduler)" as PlanM
+  component "Finance Domain & Calculator\n(Category, Budget, Expense,\nBudgetCalculator - Decimal)" as FinM
+  component "Notification Hierarchy\n(Notification + 3 Subclasses)" as NotifM
+
+  component "<<interface>>\nStorageInterface\n(SOLID — DIP Abstraction)" as IStore #E8F4FF
+  component "Database\n(Repository + Per-User Isolation)" as DB
+  database "JSON File Store\n(app_data)" as JSONFile
+
+  IStore <|.. DB
+  DB --> JSONFile : reads / writes
+}
+
+Browser --> AppGuard : HTTP GET / POST
+Clock --> AppGuard : triggers overdue, close & reminders
+Views --> Browser : HTML Response
+
+AuthC ..> Views : renders
+PlanC ..> Views : renders
+FinC ..> Views : renders
+DashC ..> Views : renders
+
+AuthC --> AuthM
+PlanC --> PlanM
+FinC --> FinM
+FinC --> NotifM
+DashC --> FinM
+DashC --> PlanM
+DashC --> NotifM
+AppGuard --> PlanM
+
+AuthC --> IStore
+PlanC --> IStore
+FinC --> IStore
+DashC --> IStore
+AppGuard --> IStore
+@enduml

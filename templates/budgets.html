@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Budgets &amp; Categories</h1>
+
+<div class="card card-green">
+    <h2>{{ 'Edit Budget' if budget.budget_id else 'Create Budget' }}</h2>
+    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+    <form method="POST" action="{{ url_for('finance.save_budget') }}">
+        <input type="hidden" name="budget_id" value="{{ budget.budget_id }}">
+        <div class="grid-2">
+            <div class="form-group"><label>Name *</label><input type="text" name="name" value="{{ budget.name }}"></div>
+            <div class="form-group"><label>Amount ({{ current_user.currency }}) *</label><input type="text" name="amount" value="{{ amount_text }}" placeholder="1500.00"></div>
+            <div class="form-group"><label>Category Scope *</label>
+                <select name="category">
+                    <option value="all" {% if budget.category_id is none %}selected{% endif %}>All categories</option>
+                    {% for c in categories %}<option value="{{ c.category_id }}" {% if budget.category_id == c.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Threshold % (Default 80)</label><input type="text" name="threshold" value="{{ threshold_text }}"></div>
+            <div class="form-group"><label>Period Type *</label>
+                <select name="period_type">{% for pt in period_types %}<option value="{{ pt }}" {% if pt == budget.period_type %}selected{% endif %}>{{ pt }}</option>{% endfor %}</select>
+            </div>
+            <div class="form-group"><label>Start Date *</label><input type="date" name="start_date" value="{{ budget.start_date }}"></div>
+            <div class="form-group"><label>End Date (Custom only)</label><input type="date" name="end_date" value="{{ budget.end_date }}"></div>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-green">Save Budget</button>
+            {% if budget.budget_id %}<a class="btn btn-light" href="{{ url_for('finance.list_budgets') }}">Cancel</a>{% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="card card-green">
+    <h2>Your Budgets</h2>
+    {% if budget_infos %}
+        <div class="table-wrap"><table>
+            <tr><th>Name</th><th>Category</th><th>Period</th><th>Limit</th><th>Spent</th><th>Remaining</th><th>Used</th><th>Status</th><th>Actions</th></tr>
+            {% for info in budget_infos %}
+                {% set b = info.budget %}
+                <tr>
+                    <td><strong>{{ b.name }}</strong></td><td>{{ info.category_name }}</td>
+                    <td>{{ b.period_type }} ({{ b.start_date }} to {{ b.end_date }})</td>
+                    <td>{{ b.amount|money }} {{ current_user.currency }}</td>
+                    <td>{{ info.spent|money }} {{ current_user.currency }}</td>
+                    <td>{{ info.remaining|money }} {{ current_user.currency }}{% if info.exceeded > 0 %}<br><span class="hint" style="color:#821b46;">Exceeded by {{ info.exceeded|money }}</span>{% endif %}</td>
+                    <td>{{ info.percent }}% (Alert {{ b.threshold_percent }}%)</td>
+                    <td><span class="badge {% if b.status == 'Overspent' %}badge-overspent{% elif b.status == 'Threshold reached' %}badge-threshold{% elif b.status == 'Closed' %}badge-closed{% else %}badge-normal{% endif %}">{{ b.status }}</span></td>
+                    <td class="actions">
+                        <a class="btn btn-blue btn-small" href="{{ url_for('finance.list_budgets', edit=b.budget_id) }}">Edit</a>
+                        <form class="inline-form" method="POST" action="{{ url_for('finance.delete_budget', budget_id=b.budget_id) }}"
+                              onsubmit="return confirm('Delete this budget? Recorded expenses will be kept.');">
+                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table></div>
+    {% else %}<p class="empty-text">No budgets yet.</p>{% endif %}
+</div>
+
+<div class="card card-purple">
+    <h2>Expense Categories (8 Default + Your Custom Categories)</h2>
+    <form method="POST" action="{{ url_for('finance.add_category') }}" class="filter-bar" style="margin-bottom: 12px;">
+        <div class="form-group"><label>New Custom Category</label><input type="text" name="name" placeholder="e.g. Pets"></div>
+        <button type="submit" class="btn btn-purple">Add Category</button>
+    </form>
+    <div class="table-wrap"><table>
+        <tr><th>Category</th><th>Type</th><th>Actions</th></tr>
+        {% for c in categories %}
+            <tr>
+                <td><strong>{{ c.name }}</strong></td>
+                <td><span class="badge {% if c.is_default %}badge-todo{% else %}badge-inprogress{% endif %}">{{ 'Default' if c.is_default else 'Custom' }}</span></td>
+                <td>
+                    {% if c.is_default %}<span class="hint">Built-in</span>{% else %}
+                        <div class="actions">
+                            <form class="actions" method="POST" action="{{ url_for('finance.rename_category', category_id=c.category_id) }}">
+                                <input type="text" name="name" value="{{ c.name }}" style="width:140px;padding:4px;">
+                                <button type="submit" class="btn btn-green btn-small">Rename</button>
+                            </form>
+                            <form class="inline-form" method="POST" action="{{ url_for('finance.delete_category', category_id=c.category_id) }}"
+                                  onsubmit="return confirm('Delete this category?');">
+                                <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+    </table></div>
+</div>
+{% endblock %}

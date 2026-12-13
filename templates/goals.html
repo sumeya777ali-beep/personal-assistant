@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Personal Goals</h1>
+
+<div class="card card-green">
+    <h2>{{ 'Edit Goal' if goal.item_id else 'Add Goal' }}</h2>
+    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+    <form method="POST" action="{{ url_for('planner.save_goal') }}">
+        <input type="hidden" name="item_id" value="{{ goal.item_id }}">
+        <div class="grid-2">
+            <div class="form-group"><label>Title *</label><input type="text" name="title" value="{{ goal.title }}"></div>
+            <div class="form-group"><label>Target Date (Optional)</label><input type="date" name="target_date" value="{{ goal.target_date }}"></div>
+        </div>
+        <div class="form-group"><label>Description (Optional)</label><input type="text" name="description" value="{{ goal.description }}"></div>
+        <div class="actions">
+            <button type="submit" class="btn btn-green">Save</button>
+            {% if goal.item_id %}<a class="btn btn-light" href="{{ url_for('planner.list_goals') }}">Cancel</a>{% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="card card-green">
+    {% if goals %}
+        <div class="table-wrap"><table>
+            <tr><th>Title</th><th>Status</th><th>Progress</th><th>Target Date</th><th>Update Progress (0–100)</th><th>Actions</th></tr>
+            {% for g in goals %}
+                <tr>
+                    <td>
+                        <details>
+                            <summary><strong>{{ g.title }}</strong></summary>
+                            <div class="hint">Description: {{ g.description or 'None' }}<br>
+                                Target date: {{ g.target_date or 'None' }}<br>
+                                Progress: {{ g.get_progress() }}% ({{ g.get_status() }})</div>
+                        </details>
+                    </td>
+                    <td><span class="badge {% if g.get_status() == 'Completed' %}badge-completed{% else %}badge-todo{% endif %}">{{ g.get_status() }}</span></td>
+                    <td>{{ g.get_progress() }}%<div class="progress-box"><div class="progress-fill" style="width:{{ g.get_progress() }}%;"></div></div></td>
+                    <td>{{ g.target_date or 'None' }}</td>
+                    <td>
+                        <form class="actions" method="POST" action="{{ url_for('planner.update_goal_progress', item_id=g.item_id) }}">
+                            <input type="text" name="progress" value="{{ g.get_progress() }}" style="width:70px;padding:4px;">
+                            <button type="submit" class="btn btn-green btn-small">Update</button>
+                        </form>
+                    </td>
+                    <td class="actions">
+                        <a class="btn btn-purple btn-small" href="{{ url_for('planner.list_goals', edit=g.item_id) }}">Edit</a>
+                        <form class="inline-form" method="POST" action="{{ url_for('planner.delete_goal', item_id=g.item_id) }}"
+                              onsubmit="return confirm('Delete this goal?');">
+                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table></div>
+    {% else %}<p class="empty-text">No goals yet.</p>{% endif %}
+</div>
+{% endblock %}

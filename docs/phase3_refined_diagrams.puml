@@ -1,0 +1,353 @@
+' ========================================================================
+' Personal Assistant Application — Phase 3 Architecture & Refined Design
+'   1. phase3_system_architecture_mvc          (Ch6 MVC + Ch7 Component Diagram)
+'   2. phase3_refined_mvc_solid_class_diagram  (Refined Section 11 Class Diagram + SOLID)
+' ========================================================================
+
+@startuml phase3_system_architecture_mvc
+title Phase 3 System Architecture — Web MVC & Subsystem Components (Ch6 & Ch7)
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam RoundCorner 10
+
+actor "User\n(Web Browser)" as Browser
+actor "System Clock\n(before_request)" as Clock
+
+package "Presentation Layer — VIEW" #FFEAF2 {
+  component "Jinja2 HTML Templates\n(13 Unified Views)" as Views
+  component "Light Pastel Stylesheet\n(static/style)" as CSS
+  Views ..> CSS : uses
+}
+
+package "Control Layer — CONTROLLER" #F2EBFF {
+  component "Flask App Entry & Guard\n(Session 30m + Clock Runner)" as AppGuard
+  component "AuthController\n(Register, Login, Profile, Password)" as AuthC
+  component "PlannerController\n(Appointments, Tasks, Goals, Events)" as PlanC
+  component "FinanceController\n(Budgets, Categories, Expenses)" as FinC
+  component "DashboardController\n(Dashboard, Summaries, Notifications)" as DashC
+
+  AppGuard --> AuthC
+  AppGuard --> PlanC
+  AppGuard --> FinC
+  AppGuard --> DashC
+}
+
+package "Business & Data Layer — MODEL" #E3F9EC {
+  component "Auth & Session Domain\n(User, Session)" as AuthM
+  component "Planner Domain & Services\n(PlannerItem, ConflictChecker,\nReminderScheduler)" as PlanM
+  component "Finance Domain & Calculator\n(Category, Budget, Expense,\nBudgetCalculator - Decimal)" as FinM
+  component "Notification Hierarchy\n(Notification + 3 Subclasses)" as NotifM
+
+  component "<<interface>>\nStorageInterface\n(SOLID — DIP Abstraction)" as IStore #E8F4FF
+  component "Database\n(Repository + Per-User Isolation)" as DB
+  database "JSON File Store\n(app_data)" as JSONFile
+
+  IStore <|.. DB
+  DB --> JSONFile : reads / writes
+}
+
+Browser --> AppGuard : HTTP GET / POST
+Clock --> AppGuard : triggers overdue, close & reminders
+Views --> Browser : HTML Response
+
+AuthC ..> Views : renders
+PlanC ..> Views : renders
+FinC ..> Views : renders
+DashC ..> Views : renders
+
+AuthC --> AuthM
+PlanC --> PlanM
+FinC --> FinM
+FinC --> NotifM
+DashC --> FinM
+DashC --> PlanM
+DashC --> NotifM
+AppGuard --> PlanM
+
+AuthC --> IStore
+PlanC --> IStore
+FinC --> IStore
+DashC --> IStore
+AppGuard --> IStore
+@enduml
+
+
+@startuml phase3_refined_mvc_solid_class_diagram
+title Phase 3 Refined Class Diagram — MVC Architecture & SOLID Principles
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam RoundCorner 10
+
+package "VIEW Package (templates and static CSS)" #FFEAF2 {
+  class BaseTemplate {
+    +navbar
+    +flash_messages
+    +unread_notifications_count: int
+  }
+  class AuthAndProfileViews {
+    +login_page
+    +register_page
+    +profile_page
+  }
+  class PlannerViews {
+    +appointments_page
+    +tasks_page
+    +goals_page
+    +events_page
+  }
+  class FinanceAndDashboardViews {
+    +budgets_page
+    +expenses_page
+    +dashboard_page
+    +summaries_page
+    +notifications_page
+  }
+  BaseTemplate <|-- AuthAndProfileViews
+  BaseTemplate <|-- PlannerViews
+  BaseTemplate <|-- FinanceAndDashboardViews
+}
+
+package "CONTROLLER Package (Flask app and controllers)" #F2EBFF {
+  class FlaskApp {
+    +create_app(db_or_path): Flask
+    +check_clock_and_session(): void
+    +run_system_clock(db: StorageInterface, now: DateTime): List<Notification>
+  }
+  class AuthController {
+    +register()
+    +login()
+    +logout()
+    +profile()
+    +change_password()
+  }
+  class PlannerController {
+    +list_appointments() / +save_appointment() / +delete_appointment()
+    +list_tasks() / +save_task() / +change_task_status() / +delete_task()
+    +list_goals() / +save_goal() / +update_goal_progress() / +delete_goal()
+    +list_events() / +save_event() / +delete_event()
+  }
+  class FinanceController {
+    +list_budgets() / +save_budget() / +delete_budget()
+    +add_category() / +rename_category() / +delete_category()
+    +list_expenses() / +save_expense() / +delete_expense()
+  }
+  class DashboardController {
+    +dashboard()
+    +summaries()
+    +list_notifications()
+    +dismiss_notification()
+  }
+  FlaskApp *-- AuthController
+  FlaskApp *-- PlannerController
+  FlaskApp *-- FinanceController
+  FlaskApp *-- DashboardController
+}
+
+package "MODEL Package (models)" #E3F9EC {
+  interface StorageInterface <<DIP Abstraction>> {
+    +{abstract} load(): void
+    +{abstract} save(): void
+  }
+  class Database {
+    +file_path: String
+    +users: List<User>
+    +sessions: List<Session>
+    +appointments: List<Appointment>
+    +tasks: List<Task>
+    +goals: List<Goal>
+    +events: List<Event>
+    +categories: List<Category>
+    +budgets: List<Budget>
+    +expenses: List<Expense>
+    +notifications: List<Notification>
+    +load(): void
+    +save(): void
+    +find_owned(collection, id_attr, id, uid)
+  }
+  StorageInterface <|.. Database
+
+  class User <<Encapsulation>> {
+    +user_id: int
+    +full_name: String
+    +email: String
+    -__password_hash: String
+    -__salt: String
+    -__failed_attempts: int
+    -__locked_until: String
+    +register(name, email, pw, confirm): List<String>
+    +verify_password(pw): boolean
+    +is_locked(now): boolean
+    +lock(now): void
+    +update_profile(...): List<String>
+    +change_password(...): List<String>
+  }
+  class Session {
+    +session_id: String
+    +user_id: int
+    +started_at: String
+    +last_activity_at: String
+    +{static} start(user, now): Session
+    +touch(now): void
+    +is_expired(now): boolean
+    +end(): void
+  }
+
+  abstract class PlannerItem <<OCP / LSP / ISP>> {
+    +item_id: int
+    +user_id: int
+    +title: String
+    +description: String
+    +belongs_to(user: User): boolean
+    +{abstract} validate(now): List<String>
+    +{abstract} describe(): String
+    +{abstract} to_dict(): dict
+  }
+  class Appointment {
+    +date: String
+    +start_time: String
+    +end_time: String
+    +overlaps_with(other): boolean
+  }
+  class Task {
+    +due_date: String
+    +due_time: String
+    +priority: Priority
+    -__status: TaskStatus
+    +change_status(new_status, now): boolean
+    +mark_overdue_if_past(now): void
+  }
+  class Goal {
+    +target_date: String
+    -__progress: int
+    -__status: GoalStatus
+    +update_progress(value): boolean
+  }
+  class Event {
+    +event_date: String
+    +event_time: String
+    +event_type: EventType
+    +reminders: List<Reminder>
+    +add_reminder(offset, now): boolean
+    +recalculate_reminders(offsets, now): List
+  }
+  class Reminder {
+    +reminder_id: int
+    +offset: ReminderOffset
+    +fire_at: String
+    +sent: boolean
+    +compute_fire_at(event_time): DateTime
+    +is_due(now): boolean
+    +mark_sent(): void
+  }
+
+  class Category {
+    +category_id: int
+    +name: String
+    +is_default: boolean
+    +rename(new_name): boolean
+    +has_expenses(expenses): boolean
+  }
+  class Budget {
+    +budget_id: int
+    +name: String
+    +amount: Decimal
+    +period_type: PeriodType
+    +threshold_percent: int
+    +status: BudgetStatus
+    +overlaps(other): boolean
+    +matches(expense): boolean
+    +is_open(): boolean
+    +close(): void
+  }
+  class Expense {
+    +expense_id: int
+    +amount: Decimal
+    +date: String
+    +category_id: int
+    +validate(today): List<String>
+  }
+
+  abstract class Notification <<OCP / LSP / ISP>> {
+    +notification_id: int
+    +user_id: int
+    +created_at: String
+    +dismissed: boolean
+    +dismiss(): void
+    +{abstract} build_message(): String
+    +{abstract} get_kind(): String
+  }
+  class EventReminderNotification {
+    +event_title: String
+    +event_date_time: String
+    +build_message(): String
+  }
+  class ThresholdAlert {
+    +amount_spent: Decimal
+    +amount_remaining: Decimal
+    +threshold_percent: int
+    +build_message(): String
+  }
+  class BudgetExceededAlert {
+    +amount_exceeded: Decimal
+    +build_message(): String
+  }
+
+  class ConflictChecker <<SRP>> {
+    +find_appointment_conflicts(candidate, existing)
+    +find_task_conflicts(task, appointments, tasks)
+  }
+  class BudgetCalculator <<SRP>> {
+    +total_expenses(budget, expenses): Decimal
+    +remaining(budget, expenses): Decimal
+    +exact_percent_used(budget, expenses): Decimal
+    +percent_used(budget, expenses): int
+    +evaluate_alerts(budget, expenses, now): List<Notification>
+  }
+  class ReminderScheduler <<SRP>> {
+    +check_due_reminders(events, now): List<Notification>
+  }
+
+  User "1" -- "0..*" Session : opens
+  User "1" *-- "0..*" PlannerItem : owns
+  User "1" *-- "0..*" Budget : owns
+  User "1" *-- "0..*" Expense : owns
+  User "1" *-- "0..*" Notification : receives
+  PlannerItem <|-- Appointment
+  PlannerItem <|-- Task
+  PlannerItem <|-- Goal
+  PlannerItem <|-- Event
+  Event "1" *-- "0..3" Reminder : has
+  Expense "*" -- "1" Category : classified as
+  Budget "*" -- "0..1" Category : limits
+  Notification <|-- EventReminderNotification
+  Notification <|-- ThresholdAlert
+  Notification <|-- BudgetExceededAlert
+  ConflictChecker --> Appointment : checks
+  ConflictChecker --> Task : checks
+  BudgetCalculator --> Budget : calculates
+  BudgetCalculator --> Expense : sums
+  BudgetCalculator ..> ThresholdAlert : <<create>>
+  BudgetCalculator ..> BudgetExceededAlert : <<create>>
+  ReminderScheduler --> Reminder : checks
+  ReminderScheduler ..> EventReminderNotification : <<create>>
+}
+
+AuthController ..> AuthAndProfileViews : renders
+PlannerController ..> PlannerViews : renders
+FinanceController ..> FinanceAndDashboardViews : renders
+DashboardController ..> FinanceAndDashboardViews : renders
+
+FlaskApp --> StorageInterface : depends on abstraction (DIP)
+AuthController --> User
+AuthController --> Session
+PlannerController --> PlannerItem
+PlannerController --> ConflictChecker
+FinanceController --> Budget
+FinanceController --> Expense
+FinanceController --> Category
+FinanceController --> BudgetCalculator
+DashboardController --> BudgetCalculator
+DashboardController --> Notification
+FlaskApp --> ReminderScheduler
+@enduml

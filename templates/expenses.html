@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Expenses</h1>
+
+<div class="card card-green">
+    <h2>{{ 'Edit Expense' if expense.expense_id else 'Record Expense' }}</h2>
+    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+    <form method="POST" action="{{ url_for('finance.save_expense') }}">
+        <input type="hidden" name="expense_id" value="{{ expense.expense_id }}">
+        <div class="grid-2">
+            <div class="form-group"><label>Amount ({{ current_user.currency }}) *</label><input type="text" name="amount" value="{{ amount_text }}" placeholder="45.50"></div>
+            <div class="form-group"><label>Date (Not in future) *</label><input type="date" name="date" value="{{ expense.date }}"></div>
+            <div class="form-group"><label>Category *</label>
+                <select name="category">
+                    <option value="">-- Choose category --</option>
+                    {% for c in categories %}<option value="{{ c.category_id }}" {% if expense.category_id == c.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Description (Optional, max 200 chars)</label><input type="text" name="description" value="{{ expense.description }}"></div>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-green">Save Expense</button>
+            {% if expense.expense_id %}<a class="btn btn-light" href="{{ url_for('finance.list_expenses') }}">Cancel</a>{% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="card card-green">
+    {% if filter_error %}<div class="message message-error">{{ filter_error }}</div>{% endif %}
+    <form method="GET" class="filter-bar" style="margin-bottom: 12px;">
+        <div class="form-group"><label>Period</label>
+            <select name="period">
+                <option value="all" {% if period == 'all' %}selected{% endif %}>All Time</option>
+                <option value="week" {% if period == 'week' %}selected{% endif %}>This Week</option>
+                <option value="month" {% if period == 'month' %}selected{% endif %}>This Month</option>
+                <option value="custom" {% if period == 'custom' %}selected{% endif %}>Custom</option>
+            </select>
+        </div>
+        <div class="form-group"><label>Start Date</label><input type="date" name="start_date" value="{{ start_date }}"></div>
+        <div class="form-group"><label>End Date</label><input type="date" name="end_date" value="{{ end_date }}"></div>
+        <div class="form-group"><label>Category</label>
+            <select name="category">
+                <option value="all" {% if category_filter == 'all' %}selected{% endif %}>All</option>
+                {% for c in categories %}<option value="{{ c.category_id }}" {% if category_filter == (c.category_id|string) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-purple">Filter</button>
+        <a class="btn btn-light" href="{{ url_for('finance.list_expenses') }}">Reset</a>
+    </form>
+
+    <div class="page-header"><h2>Recorded Expenses (Newest First)</h2><strong>Total: {{ total|money }} {{ current_user.currency }}</strong></div>
+    {% if rows %}
+        <div class="table-wrap"><table>
+            <tr><th>Date</th><th>Category</th><th>Amount</th><th>Description</th><th>Actions</th></tr>
+            {% for row in rows %}
+                {% set e = row.expense %}
+                <tr>
+                    <td>{{ e.date }}</td><td><span class="badge badge-todo">{{ row.category_name }}</span></td>
+                    <td><strong>{{ e.amount|money }} {{ current_user.currency }}</strong></td>
+                    <td>{{ e.description or '-' }}</td>
+                    <td class="actions">
+                        <a class="btn btn-blue btn-small" href="{{ url_for('finance.list_expenses', edit=e.expense_id) }}">Edit</a>
+                        <form class="inline-form" method="POST" action="{{ url_for('finance.delete_expense', expense_id=e.expense_id) }}"
+                              onsubmit="return confirm('Delete this expense?');">
+                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table></div>
+    {% else %}<p class="empty-text">No expenses found.</p>{% endif %}
+</div>
+{% endblock %}
