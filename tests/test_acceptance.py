@@ -8,10 +8,11 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from app import create_app
 from models.database import Database, StorageInterface
-from models.finance import BudgetCalculator, BudgetStatus, PeriodType
+from models.finance import Budget, BudgetCalculator, BudgetStatus, PeriodType, parse_amount, parse_threshold
 from models.notification import BudgetExceededAlert, EventReminderNotification, Notification, ThresholdAlert
 from models.planner import GoalStatus, PlannerItem, Priority, TaskStatus
 
@@ -252,6 +253,142 @@ class AcceptanceTests(unittest.TestCase):
             self.assertEqual(self.browser.get(page_url).status_code, 200)
         reloaded_database = Database(self.database_path)
         self.assertEqual(len(reloaded_database.users), 1)
+
+
+    # =========================================================================
+    # Additional Phase 3 regression tests: budgets, categories, dashboard, summaries
+    # =========================================================================
+    def test_budget_validation_and_period_dates(self):
+        for amount in ("0", "-1", "1e3", "10.000", "NaN", "Infinity", "²"):
+            with self.subTest(amount=amount):
+                self.assertIsNone(parse_amount(amount))
+        self.assertEqual(parse_amount("10.25"), Decimal("10.25"))
+        for threshold in ("0", "101", "²", "80.5", "-1"):
+            with self.subTest(threshold=threshold):
+                self.assertIsNone(parse_threshold(threshold))
+        self.assertEqual(parse_threshold(""), 80)
+        self.assertEqual(parse_threshold("100"), 100)
+        for start, period, expected in (
+            ("2026-01-31", PeriodType.MONTHLY, "2026-02-28"),
+            ("2028-01-31", PeriodType.MONTHLY, "2028-02-29"),
+            ("2026-02-15", PeriodType.MONTHLY, "2026-03-14"),
+            ("2026-12-01", PeriodType.MONTHLY, "2026-12-31"),
+            ("2026-12-29", PeriodType.WEEKLY, "2027-01-04"),
+        ):
+            with self.subTest(start=start, period=period):
+                budget = Budget(1, 1, "Test", Decimal("100"), period, start)
+                self.assertEqual(budget.end_date, expected)
+                self.assertFalse(budget.validate())
+        self.assertTrue(Budget(1, 1, "Test", Decimal("-1"), PeriodType.WEEKLY, "2026-12-01").validate())
+        self.assertTrue(Budget(1, 1, "Test", Decimal("1"), PeriodType.WEEKLY, "9999-12-31").validate())
+        self.assertTrue(Budget(1, 1, "Test", Decimal("1"), PeriodType.CUSTOM, "2026-12-10", "2026-12-01").validate())
+
+    def test_budget_create_edit_overlap_close_and_delete(self):
+        self.register_user(self.browser, "Sara Ali", "sara@example.com", "Passw0rdA")
+        self.login_user(self.browser, "sara@example.com", "Passw0rdA")
+        db = self.app.config["DATABASE"]
+        category = str(db.categories[0].category_id)
+        data = {"budget_id": "0", "name": "Food", "amount": "1000", "period_type": "Custom",
+                "start_date": "2026-12-01", "end_date": "2026-12-10", "category": category, "threshold": "80"}
+        self.assertEqual(self.browser.post("/budgets/save", data=data).status_code, 302)
+        budget_id = db.budgets[0].budget_id
+        response = self.browser.post("/budgets/save", data=dict(data, name="Overlap"))
+        self.assertIn(b"Overlaps with budget", response.data)
+        self.assertEqual(len(db.budgets), 1)
+        response = self.browser.post("/budgets/save", data=dict(data, threshold="²"))
+        self.assertIn(b"Threshold must be between", response.data)
+        self.assertEqual(self.browser.post("/budgets/save", data=dict(data, budget_id=str(budget_id), name="Edited")).status_code, 302)
+        self.assertEqual(db.budgets[0].name, "Edited")
+        self.browser.post("/expenses/save", data={"amount": "100", "date": "2026-12-10", "category": category})
+        self.app.config["TEST_NOW"] = self.start_time + timedelta(days=1)
+        # Re-login after the elapsed session timeout.
+        self.login_user(self.browser, "sara@example.com", "Passw0rdA")
+        self.browser.get("/budgets")
+        self.assertEqual(db.budgets[0].status, BudgetStatus.CLOSED)
+        self.browser.post("/budgets/save", data=dict(data, budget_id=str(budget_id), name="Reopened"))
+        self.assertEqual(db.budgets[0].name, "Edited")
+        self.browser.post(f"/budgets/{budget_id}/delete")
+        self.assertFalse(db.budgets)
+        self.assertEqual(len(db.expenses), 1)
+
+    def test_categories_management_and_isolation(self):
+        self.register_user(self.browser, "Sara Ali", "sara@example.com", "Passw0rdA")
+        self.login_user(self.browser, "sara@example.com", "Passw0rdA")
+        db = self.app.config["DATABASE"]
+        self.assertEqual(len(db.categories), 8)
+        self.browser.post("/categories/add", data={"name": "Pets"})
+        cat = db.categories[-1]
+        self.browser.post("/categories/add", data={"name": " pets "})
+        self.assertEqual(len(db.categories), 9)
+        self.browser.post(f"/categories/{cat.category_id}/rename", data={"name": "Animals"})
+        self.assertEqual(cat.name, "Animals")
+        self.assertEqual(self.browser.post(f"/categories/{db.categories[0].category_id}/delete").status_code, 403)
+        self.assertEqual(self.browser.post(f"/categories/{db.categories[0].category_id}/rename", data={"name": "New"}).status_code, 403)
+        self.browser.post("/budgets/save", data={"name": "Pets budget", "amount": "100", "period_type": "Weekly",
+                          "start_date": "2026-12-10", "category": str(cat.category_id)})
+        self.browser.post(f"/categories/{cat.category_id}/delete")
+        self.assertIn(cat, db.categories)
+        second = self.app.test_client()
+        self.register_user(second, "User B", "b@example.com", "Passw0rdB")
+        self.login_user(second, "b@example.com", "Passw0rdB")
+        self.assertNotIn(b"Animals", second.get("/budgets").data)
+        self.assertEqual(second.post(f"/categories/{cat.category_id}/delete").status_code, 403)
+        self.assertEqual(second.get(f"/budgets?edit={db.budgets[0].budget_id}").status_code, 403)
+        self.browser.post(f"/budgets/{db.budgets[0].budget_id}/delete")
+        self.browser.post(f"/categories/{cat.category_id}/delete")
+        self.assertNotIn(cat, db.categories)
+
+    def test_budget_edit_updates_alert_details(self):
+        self.register_user(self.browser, "Sara Ali", "sara@example.com", "Passw0rdA")
+        self.login_user(self.browser, "sara@example.com", "Passw0rdA")
+        db = self.app.config["DATABASE"]
+        category = str(db.categories[0].category_id)
+        data = {"name": "Food", "amount": "100", "period_type": "Monthly",
+                "start_date": "2026-12-01", "category": category, "threshold": "80"}
+        self.browser.post("/budgets/save", data=data)
+        self.browser.post("/expenses/save", data={"amount": "90", "date": "2026-12-10", "category": category})
+        note = db.notifications[0]
+        self.browser.post(f"/notifications/{note.notification_id}/dismiss")
+        self.browser.post("/budgets/save", data=dict(data, budget_id=str(db.budgets[0].budget_id), name="Renamed", amount="105"))
+        self.assertEqual(len(db.notifications), 1)
+        self.assertEqual(note.budget_name, "Renamed")
+        self.assertEqual(note.amount_remaining, Decimal("15"))
+        self.assertTrue(note.dismissed)
+
+    def test_dashboard_and_summary_filters(self):
+        self.register_user(self.browser, "Sara Ali", "sara@example.com", "Passw0rdA")
+        self.login_user(self.browser, "sara@example.com", "Passw0rdA")
+        db = self.app.config["DATABASE"]
+        category = str(db.categories[0].category_id)
+        self.assertIn(b"Nothing to show.", self.browser.get("/dashboard").data)
+        for day in range(11, 17):
+            self.browser.post("/appointments/save", data={"title": f"Appointment {day}", "date": f"2026-12-{day}",
+                              "start_time": "10:00", "end_time": "11:00"})
+            self.browser.post("/events/save", data={"title": f"Event {day}", "event_date": f"2026-12-{day}",
+                              "event_time": "10:00", "event_type": "Personal"})
+        self.browser.post("/tasks/save", data={"title": "Pending task", "due_date": "2026-12-18", "priority": Priority.MEDIUM})
+        self.browser.post("/tasks/save", data={"title": "Finished task", "due_date": "2026-12-18", "priority": Priority.LOW})
+        self.browser.post(f"/tasks/{db.tasks[-1].item_id}/status", data={"status": TaskStatus.COMPLETED})
+        self.browser.post("/goals/save", data={"title": "Active goal"})
+        self.browser.post("/goals/save", data={"title": "Completed goal"})
+        self.browser.post(f"/goals/{db.goals[-1].item_id}/progress", data={"progress": "100"})
+        self.browser.post("/budgets/save", data={"name": "Future budget", "amount": "100", "period_type": "Weekly", "start_date": "2026-12-20"})
+        page = self.browser.get("/dashboard").data
+        for text in (b"Appointment 11", b"Appointment 15", b"Event 11", b"Event 15", b"Active goal", b"Pending task"):
+            self.assertIn(text, page)
+        for text in (b"Appointment 16", b"Event 16", b"Completed goal", b"Finished task", b"Future budget", b'http-equiv="refresh"'):
+            self.assertNotIn(text, page)
+        self.browser.post("/expenses/save", data={"amount": "20", "date": "2026-12-10", "category": category})
+        self.browser.post("/expenses/save", data={"amount": "30", "date": "2026-12-01", "category": category})
+        self.assertIn(b"20.00", self.browser.get("/summaries?period=week").data)
+        self.assertIn(b"50.00", self.browser.get("/summaries").data)
+        self.assertIn(b"20.00", self.browser.get(f"/summaries?period=custom&start_date=2026-12-10&end_date=2026-12-10&category={category}").data)
+        for query, error in (("period=custom&start_date=2026-12-10&end_date=2026-12-01", b"End date cannot be before start date"),
+                             ("period=invalid", b"Choose a valid period"), ("category=invalid", b"Please choose a valid category")):
+            with self.subTest(query=query):
+                page = self.browser.get("/summaries?" + query).data
+                self.assertIn(error, page)
+                self.assertNotIn(b"Total Expenses:", page)
 
 
 if __name__ == "__main__":
