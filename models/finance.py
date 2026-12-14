@@ -1,6 +1,7 @@
 # Category, Budget, Expense and BudgetCalculator (FR5, FR6 — Decimal arithmetic C4).
 
 import calendar
+import re
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -12,8 +13,12 @@ DEFAULT_CATEGORIES = ["Food and Groceries", "Transport", "Rent and Utilities",
 
 
 def parse_amount(text):
+    # Plain decimal input only; do not accept exponents, NaN or infinity.
+    t = str(text).strip()
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", t):
+        return None
     try:
-        val = Decimal(str(text).strip())
+        val = Decimal(t)
         if val <= 0 or val != val.quantize(Decimal("0.01")):
             return None
         return val
@@ -25,7 +30,19 @@ def parse_threshold(text):
     t = str(text).strip()
     if t == "":
         return 80
-    return int(t) if t.isdigit() else None
+    if not re.fullmatch(r"[0-9]{1,3}", t):
+        return None
+    value = int(t)
+    return value if 1 <= value <= 100 else None
+
+
+def _budget_date(text):
+    # Canonical ISO dates allow reliable inclusive range comparisons.
+    try:
+        value = datetime.strptime(text, "%Y-%m-%d").date()
+        return value if value.isoformat() == text else None
+    except (TypeError, ValueError):
+        return None
 
 
 class PeriodType:
@@ -78,30 +95,47 @@ class Budget:
         self.category_id = category_id   # None means "All categories"
         self.threshold_percent = threshold_percent
         self.status = status
-        if is_valid_date(self.start_date):
-            start = datetime.strptime(self.start_date, "%Y-%m-%d").date()
-            if self.period_type == PeriodType.WEEKLY:
-                self.end_date = (start + timedelta(days=6)).strftime("%Y-%m-%d")
-            elif self.period_type == PeriodType.MONTHLY:
-                days = calendar.monthrange(start.year, start.month)[1]
-                self.end_date = (start + timedelta(days=days - 1)).strftime("%Y-%m-%d")
+        start = _budget_date(self.start_date)
+        if self.period_type in (PeriodType.WEEKLY, PeriodType.MONTHLY):
+            self.end_date = ""
+            if start:
+                try:
+                    if self.period_type == PeriodType.WEEKLY:
+                        end = start + timedelta(days=6)
+                    else:
+                        # Inclusive month: day before next month's anniversary,
+                        # or the last day of next month if that day does not exist.
+                        year, month = start.year, start.month + 1
+                        if month == 13:
+                            year, month = year + 1, 1
+                        last = calendar.monthrange(year, month)[1]
+                        if start.day > last:
+                            end = start.replace(year=year, month=month, day=last)
+                        else:
+                            end = start.replace(year=year, month=month) - timedelta(days=1)
+                    self.end_date = end.isoformat()
+                except (OverflowError, ValueError):
+                    pass
 
     def validate(self):
         errors = []
         if self.name == "":
             errors.append("Name is required.")
-        if self.amount is None:
+        if parse_amount(self.amount) is None:
             errors.append("Amount must be > 0 with at most 2 decimals.")
         if self.period_type not in PeriodType.ALL:
             errors.append("Invalid period type.")
-        if not is_valid_date(self.start_date):
+        start, end = _budget_date(self.start_date), _budget_date(self.end_date)
+        if start is None:
             errors.append("Start date is required.")
         if self.period_type == PeriodType.CUSTOM:
-            if not is_valid_date(self.end_date):
+            if end is None:
                 errors.append("End date is required for custom period.")
-            elif is_valid_date(self.start_date) and self.end_date < self.start_date:
+            elif start and end < start:
                 errors.append("End date cannot be before start date.")
-        if self.threshold_percent is None or not (1 <= self.threshold_percent <= 100):
+        elif self.period_type in (PeriodType.WEEKLY, PeriodType.MONTHLY) and start and not end:
+            errors.append("Budget period exceeds the supported date range.")
+        if type(self.threshold_percent) is not int or not (1 <= self.threshold_percent <= 100):
             errors.append("Threshold must be between 1 and 100.")
         return errors
 
