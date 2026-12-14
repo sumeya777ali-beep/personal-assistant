@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block extra_head %}<meta http-equiv="refresh" content="60">{% endblock %}
 {% block content %}
 <div class="page-header">
     <h1>Welcome, {{ current_user.full_name }}</h1>
     <div class="actions">
+        <a class="btn btn-light" href="{{ url_for('dashboard.dashboard') }}">Refresh Dashboard</a>
         <a class="btn btn-green" href="{{ url_for('finance.list_expenses') }}">+ Record Expense</a>
         <a class="btn btn-blue" href="{{ url_for('planner.list_appointments') }}">+ Appointment</a>
         <a class="btn btn-purple" href="{{ url_for('planner.list_tasks') }}">+ Task</a>

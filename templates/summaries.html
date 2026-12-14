@@ -7,6 +7,7 @@
     <form method="GET" class="filter-bar">
         <div class="form-group"><label>Period</label>
             <select name="period">
+                {% if period not in ['week', 'month', 'custom'] %}<option value="{{ period }}" selected>Invalid period</option>{% endif %}
                 <option value="week" {% if period == 'week' %}selected{% endif %}>This Week</option>
                 <option value="month" {% if period == 'month' %}selected{% endif %}>This Month</option>
                 <option value="custom" {% if period == 'custom' %}selected{% endif %}>Custom</option>
@@ -16,6 +17,7 @@
         <div class="form-group"><label>End Date</label><input type="date" name="end_date" value="{{ end_date }}"></div>
         <div class="form-group"><label>Category</label>
             <select name="category">
+                {% if category_filter != 'all' and category_filter not in (categories|map(attribute='category_id')|map('string')|list) %}<option value="{{ category_filter }}" selected>Invalid category</option>{% endif %}
                 <option value="all" {% if category_filter == 'all' %}selected{% endif %}>All Categories</option>
                 {% for c in categories %}<option value="{{ c.category_id }}" {% if category_filter == (c.category_id|string) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
             </select>
@@ -23,9 +25,10 @@
         <button type="submit" class="btn btn-purple">Apply</button>
         <a class="btn btn-light" href="{{ url_for('dashboard.summaries') }}">Reset</a>
     </form>
-    <p class="hint" style="margin-bottom:0;">Period shown: <strong>{{ display_start }}</strong> to <strong>{{ display_end }}</strong></p>
+    {% if not filter_error %}<p class="hint" style="margin-bottom:0;">Period shown: <strong>{{ display_start }}</strong> to <strong>{{ display_end }}</strong></p>{% endif %}
 </div>
 
+{% if not filter_error %}
 <div class="grid-2">
     <div class="card card-blue">
         <h2>Goal Progress Summary</h2>
@@ -51,16 +54,27 @@
                     <tr><td>{{ name }}</td><td>{{ amt|money }} {{ current_user.currency }}</td></tr>
                 {% endfor %}
             </table>
-        {% endif %}
+        {% else %}<p class="empty-text">No expenses match this period.</p>{% endif %}
         <h2 style="margin-top:14px;">Matching Budgets</h2>
+        <p class="hint">Each budget shows totals for its full budget period and category scope.</p>
         {% if matching_budgets %}
             <table>
                 <tr><th>Budget</th><th>Spent / Limit</th><th>Remaining</th></tr>
                 {% for info in matching_budgets %}
-                    <tr><td>{{ info.budget.name }} ({{ info.percent }}%)</td><td>{{ info.spent|money }} / {{ info.budget.amount|money }}</td><td>{{ info.remaining|money }} {{ current_user.currency }}</td></tr>
+                    <tr><td>{{ info.budget.name }} ({{ info.percent }}%)<br><span class="hint">{{ info.budget.start_date }} to {{ info.budget.end_date }} — {{ info.category_name }}</span></td><td>{{ info.spent|money }} / {{ info.budget.amount|money }}</td><td>{{ info.remaining|money }} {{ current_user.currency }}</td></tr>
                 {% endfor %}
             </table>
         {% else %}<p class="empty-text">No matching budgets.</p>{% endif %}
     </div>
 </div>
+{% endif %}
+<script>
+(function () {
+    const period = document.querySelector('[name="period"]');
+    const fields = document.querySelectorAll('[name="start_date"], [name="end_date"]');
+    function update() { fields.forEach(field => { field.disabled = period.value !== 'custom'; }); }
+    period.addEventListener('change', update);
+    update();
+})();
+</script>
 {% endblock %}

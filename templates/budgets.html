@@ -9,19 +9,19 @@
         <input type="hidden" name="budget_id" value="{{ budget.budget_id }}">
         <div class="grid-2">
             <div class="form-group"><label>Name *</label><input type="text" name="name" value="{{ budget.name }}"></div>
-            <div class="form-group"><label>Amount ({{ current_user.currency }}) *</label><input type="text" name="amount" value="{{ amount_text }}" placeholder="1500.00"></div>
+            <div class="form-group"><label>Amount ({{ current_user.currency }}) *</label><input type="text" name="amount" inputmode="decimal" value="{{ amount_text }}" placeholder="1500.00"></div>
             <div class="form-group"><label>Category Scope *</label>
                 <select name="category">
                     <option value="all" {% if budget.category_id is none %}selected{% endif %}>All categories</option>
                     {% for c in categories %}<option value="{{ c.category_id }}" {% if budget.category_id == c.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
                 </select>
             </div>
-            <div class="form-group"><label>Threshold % (Default 80)</label><input type="text" name="threshold" value="{{ threshold_text }}"></div>
+            <div class="form-group"><label>Threshold % (Default 80)</label><input type="text" name="threshold" inputmode="numeric" value="{{ threshold_text }}"></div>
             <div class="form-group"><label>Period Type *</label>
                 <select name="period_type">{% for pt in period_types %}<option value="{{ pt }}" {% if pt == budget.period_type %}selected{% endif %}>{{ pt }}</option>{% endfor %}</select>
             </div>
             <div class="form-group"><label>Start Date *</label><input type="date" name="start_date" value="{{ budget.start_date }}"></div>
-            <div class="form-group"><label>End Date (Custom only)</label><input type="date" name="end_date" value="{{ budget.end_date }}"></div>
+            <div class="form-group"><label>End Date (inclusive)</label><input type="date" name="end_date" value="{{ budget.end_date }}"><span class="hint">Calculated automatically for weekly and monthly periods.</span></div>
         </div>
         <div class="actions">
             <button type="submit" class="btn btn-green">Save Budget</button>
@@ -43,10 +43,10 @@
                     <td>{{ b.amount|money }} {{ current_user.currency }}</td>
                     <td>{{ info.spent|money }} {{ current_user.currency }}</td>
                     <td>{{ info.remaining|money }} {{ current_user.currency }}{% if info.exceeded > 0 %}<br><span class="hint" style="color:#821b46;">Exceeded by {{ info.exceeded|money }}</span>{% endif %}</td>
-                    <td>{{ info.percent }}% (Alert {{ b.threshold_percent }}%)</td>
-                    <td><span class="badge {% if b.status == 'Overspent' %}badge-overspent{% elif b.status == 'Threshold reached' %}badge-threshold{% elif b.status == 'Closed' %}badge-closed{% else %}badge-normal{% endif %}">{{ b.status }}</span></td>
+                    <td>{{ info.percent }}% (Alert {{ b.threshold_percent }}%)<div class="progress-box"><div class="progress-fill" style="width: {{ [info.percent, 100]|min }}%;"></div></div></td>
+                    <td><span class="badge {% if b.status == 'Overspent' %}badge-overspent{% elif b.status == 'Threshold reached' %}badge-threshold{% elif b.status == 'Closed' %}badge-closed{% else %}badge-normal{% endif %}">{{ b.status }}</span>{% if b.is_open() and b.start_date > today %}<br><span class="hint">Upcoming</span>{% endif %}</td>
                     <td class="actions">
-                        <a class="btn btn-blue btn-small" href="{{ url_for('finance.list_budgets', edit=b.budget_id) }}">Edit</a>
+                        {% if b.is_open() %}<a class="btn btn-blue btn-small" href="{{ url_for('finance.list_budgets', edit=b.budget_id) }}">Edit</a>{% endif %}
                         <form class="inline-form" method="POST" action="{{ url_for('finance.delete_budget', budget_id=b.budget_id) }}"
                               onsubmit="return confirm('Delete this budget? Recorded expenses will be kept.');">
                             <button type="submit" class="btn btn-pink btn-small">Delete</button>
@@ -88,4 +88,34 @@
         {% endfor %}
     </table></div>
 </div>
+<script>
+(function () {
+    const period = document.querySelector('[name="period_type"]');
+    const start = document.querySelector('[name="start_date"]');
+    const end = document.querySelector('[name="end_date"]');
+    let customEnd = period.value === 'Custom' ? end.value : '';
+    function update() {
+        end.disabled = period.value !== 'Custom';
+        if (!end.disabled) { end.value = customEnd; return; }
+        end.value = '';
+        if (!start.value) return;
+        const d = new Date(start.value + 'T00:00:00Z');
+        if (period.value === 'Weekly') d.setUTCDate(d.getUTCDate() + 6);
+        else {
+            const day = d.getUTCDate();
+            d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+            const last = new Date(d.getTime());
+            last.setUTCMonth(last.getUTCMonth() + 1); last.setUTCDate(0);
+            d.setUTCDate(Math.min(day, last.getUTCDate()));
+            if (day <= last.getUTCDate()) d.setUTCDate(d.getUTCDate() - 1);
+        }
+        if (d.getUTCFullYear() <= 9999) end.value = d.toISOString().slice(0, 10);
+    }
+    end.addEventListener('input', () => { if (!end.disabled) customEnd = end.value; });
+    period.addEventListener('change', update);
+    start.addEventListener('change', update);
+    // Keep the persisted end date visible on initial edit (legacy saved budgets).
+    end.disabled = period.value !== 'Custom';
+})();
+</script>
 {% endblock %}
