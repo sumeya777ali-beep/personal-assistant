@@ -94,9 +94,13 @@ def period_dates(period, start_text, end_text, today):
         last = calendar.monthrange(today.year, today.month)[1]
         return today.replace(day=1).strftime("%Y-%m-%d"), today.replace(day=last).strftime("%Y-%m-%d"), ""
     if period == "custom":
-        if not is_valid_date(start_text) or not is_valid_date(end_text):
+        if (not is_valid_date(start_text) or not is_valid_date(end_text)
+                or datetime.strptime(start_text, "%Y-%m-%d").date().isoformat() != start_text
+                or datetime.strptime(end_text, "%Y-%m-%d").date().isoformat() != end_text):
             return "", "", "Enter both start date and end date."
         if end_text < start_text:
             return "", "", "End date cannot be before start date."
         return start_text, end_text, ""
-    return "", "", ""
+    if period == "all":  # Used by the Expenses page.
+        return "", "", ""
+    return "", "", "Choose a valid period."

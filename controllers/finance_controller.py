@@ -28,34 +28,48 @@ def render_budgets_page(form_budget=None, errors=None, amount_text=None, thresho
     return render_template("budgets.html", budget_infos=infos, budget=form_budget,
                            amount_text=amount_text, threshold_text=threshold_text,
                            period_types=PeriodType.ALL, categories=db.user_categories(user.user_id),
-                           errors=errors or [])
+                           today=today_str(), errors=errors or [])
 
 
 @finance_bp.route("/budgets")
 def list_budgets():
     user, db = current_user(), get_db()
-    edit_id = to_int(request.args.get("edit", ""))
+    edit_text = request.args.get("edit", "")
+    edit_id = next((b.budget_id for b in db.budgets if str(b.budget_id) == edit_text), None)
+    if edit_text and edit_id is None:
+        abort(403)
     target = None
     if edit_id:
         target = db.find_owned(db.budgets, "budget_id", edit_id, user.user_id)
         if target is None:
             abort(403)
+        if not target.is_open():
+            flash("Closed budgets cannot be edited.", "error")
+            return redirect(url_for("finance.list_budgets"))
     return render_budgets_page(target)
 
 
 @finance_bp.route("/budgets/save", methods=["POST"])
 def save_budget():
     user, db = current_user(), get_db()
-    bid = to_int(request.form.get("budget_id", "0")) or 0
+    bid_text = request.form.get("budget_id", "0")
+    bid = 0 if bid_text == "0" else next((b.budget_id for b in db.budgets
+                                          if str(b.budget_id) == bid_text), None)
+    if bid is None:
+        abort(403)
     old, status = None, BudgetStatus.NORMAL
     if bid > 0:
         old = db.find_owned(db.budgets, "budget_id", bid, user.user_id)
         if old is None:
             abort(403)
-        status = BudgetStatus.NORMAL if old.status == BudgetStatus.CLOSED else old.status
+        if not old.is_open():
+            flash("Closed budgets cannot be edited.", "error")
+            return redirect(url_for("finance.list_budgets"))
+        status = old.status
 
     cat_val = request.form.get("category", "all")
-    cid = None if cat_val == "all" else to_int(cat_val)
+    cid = next((c.category_id for c in db.user_categories(user.user_id)
+                if str(c.category_id) == cat_val), None)
     b = Budget(bid, user.user_id, request.form.get("name", ""),
                parse_amount(request.form.get("amount", "")),
                request.form.get("period_type", ""), request.form.get("start_date", ""),
@@ -80,6 +94,20 @@ def save_budget():
         db.budgets[db.budgets.index(old)] = b
 
     alerts = refresh_budgets(db, user.user_id, get_now())
+    # Refresh existing alert details after budget edits without resetting dismissal.
+    if old is not None and b.is_open():
+        spent = BudgetCalculator().total_expenses(b, db.user_items(db.expenses, user.user_id))
+        for note in db.notifications:
+            if not isinstance(note, (ThresholdAlert, BudgetExceededAlert)) or note.budget_id != b.budget_id:
+                continue
+            note.budget_name = b.name
+            if isinstance(note, ThresholdAlert):
+                note.amount_spent = spent
+                note.amount_remaining = b.amount - spent
+                note.threshold_percent = b.threshold_percent
+            else:
+                note.amount_exceeded = spent - b.amount
+        db.save()
     flash("Budget saved.", "success")
     for a in alerts:
         flash(a.build_message(), "notification")
@@ -106,7 +134,7 @@ def add_category():
     name = request.form.get("name", "").strip()
     if name == "":
         flash("Category name is required.", "error")
-    elif any(c.name.lower() == name.lower() for c in db.user_categories(user.user_id)):
+    elif any(c.name.casefold() == name.casefold() for c in db.user_categories(user.user_id)):
         flash("Category already exists.", "error")
     else:
         db.categories.append(Category(db.next_id(), user.user_id, name, False))
@@ -122,7 +150,7 @@ def rename_category(category_id):
     if cat is None or cat.is_default:
         abort(403)
     new_name = request.form.get("name", "").strip()
-    if any(c.category_id != category_id and c.name.lower() == new_name.lower()
+    if any(c.category_id != category_id and c.name.casefold() == new_name.casefold()
            for c in db.user_categories(user.user_id)):
         flash("Category name already exists.", "error")
     elif cat.rename(new_name):
