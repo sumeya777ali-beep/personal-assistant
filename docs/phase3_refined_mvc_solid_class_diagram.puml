@@ -64,6 +64,18 @@ package "CONTROLLER Package (Flask app and controllers)" #F2EBFF {
     +list_notifications()
     +dismiss_notification()
   }
+  note right of FinanceController
+    Validate budget and category before saving.
+    Reject edits to closed budgets.
+    Refresh existing budget alert details on edit.
+  end note
+  note right of DashboardController
+    Manual dashboard refresh.
+    Next 7 days; max 5 appointments and 5 events.
+    Current open budgets only.
+    Validate summary filters; hide results if invalid.
+    Budget totals use full budget period.
+  end note
   FlaskApp *-- AuthController
   FlaskApp *-- PlannerController
   FlaskApp *-- FinanceController
@@ -169,6 +181,7 @@ package "MODEL Package (models)" #E3F9EC {
 
   class Category {
     +category_id: int
+    +user_id: int
     +name: String
     +is_default: boolean
     +rename(new_name): boolean
@@ -176,15 +189,21 @@ package "MODEL Package (models)" #E3F9EC {
   }
   class Budget {
     +budget_id: int
+    +user_id: int
     +name: String
     +amount: Decimal
     +period_type: PeriodType
+    +start_date: String
+    +end_date: String
+    +category_id: int (optional)
     +threshold_percent: int
     +status: BudgetStatus
+    +validate(): List<String>
     +overlaps(other): boolean
     +matches(expense): boolean
     +is_open(): boolean
     +close(): void
+    +close_if_ended(today): void
   }
   class Expense {
     +expense_id: int

@@ -89,6 +89,27 @@ UC8 -- CLK
 UC12 -- CLK
 UC16 -- CLK
 
+note right of UC13
+  Validate amount, threshold and period dates.
+  Reject overlap in the same category.
+  Closed budgets cannot be edited; deletion is allowed.
+end note
+note right of UC14
+  Names are unique (case-insensitive).
+  Default categories cannot be renamed/deleted.
+  Categories used by expenses or budgets cannot be deleted.
+end note
+note right of UC18
+  Manual refresh; appointments/events: next 7 days,
+  earliest first, up to 5 each.
+  Active goals and current open budgets only.
+end note
+note right of UC19
+  Week / Month / Custom, category and Reset.
+  Invalid filters show an error, not fallback totals.
+  Matching budgets use their full budget period.
+end note
+
 legend bottom
   All use cases after login require an authenticated session (C6, FR1.9).
 endlegend
@@ -222,14 +243,17 @@ class Reminder {
 
 class Category {
   -categoryId: int
+  -userId: int
   -name: String
   -isDefault: boolean
   +rename(newName: String): boolean
-  +hasExpenses(): boolean
+  +hasExpenses(expenses: List<Expense>): boolean
 }
 
 class Budget {
   -budgetId: int
+  -userId: int
+  -categoryId: int (optional)
   -name: String
   -amount: Decimal
   -periodType: PeriodType
@@ -237,11 +261,21 @@ class Budget {
   -endDate: Date
   -thresholdPercent: int
   -status: BudgetStatus
+  +validate(): List<String>
   +overlaps(other: Budget): boolean
   +matches(expense: Expense): boolean
   +isOpen(): boolean
   +close(): void
+  +closeIfEnded(today: Date): void
 }
+note right of Budget
+  Weekly: start + 6 days (inclusive).
+  Monthly: day before next monthly anniversary,
+  or next month's last day if anniversary is absent.
+  Custom: end >= start.
+  Positive amount, up to 2 decimal places;
+  threshold 1..100 (default 80).
+end note
 
 class Expense {
   -expenseId: int
@@ -692,7 +726,8 @@ state "In Progress" as InProgress
 title State Transition Diagram 2 - Budget
 skinparam shadowing false
 hide empty description
-[*] --> Open : create budget\n[no overlap with same category]
+[*] --> Open : create budget\n[valid fields and no same-category overlap, end >= today]
+[*] --> Closed : create budget\n[valid fields and no same-category overlap, end < today]
 state Open {
   [*] --> Normal
   Normal --> ThresholdReached : [exact percent >= threshold and spent <= amount]\n/ create Threshold Alert if not yet raised
@@ -702,10 +737,15 @@ state Open {
   Overspent --> ThresholdReached : expense or budget edited, or expense deleted\n[spent <= amount and exact percent >= threshold]\n/ clear exceeded alert
   Overspent --> Normal : expense or budget edited, or expense deleted\n[spent <= amount and exact percent < threshold]\n/ clear alerts
 }
-Open --> Closed : end date passed / system clock
+Open --> Closed : [end date < today]\n/ system clock or budget save
 Open --> [*] : delete budget (confirmed)
 Closed --> [*] : delete budget (confirmed)
-note right of Closed : No more alerts;\nfinal totals stay viewable (FR6.10)
+note right of Open
+  On a valid edit, recalculate status and alerts.
+  Refresh existing alert details without resetting dismissal.
+  Invalid input or overlap: reject save, keep prior state.
+end note
+note right of Closed : No new alerts; editing is blocked.\nFinal totals remain viewable (FR6.10).
 @enduml
 
 
@@ -843,6 +883,18 @@ package "CONTROLLER Package (Flask app and controllers)" #F2EBFF {
     +list_notifications()
     +dismiss_notification()
   }
+  note right of FinanceController
+    Validate budget and category before saving.
+    Reject edits to closed budgets.
+    Refresh existing budget alert details on edit.
+  end note
+  note right of DashboardController
+    Manual dashboard refresh.
+    Next 7 days; max 5 appointments and 5 events.
+    Current open budgets only.
+    Validate summary filters; hide results if invalid.
+    Budget totals use full budget period.
+  end note
   FlaskApp *-- AuthController
   FlaskApp *-- PlannerController
   FlaskApp *-- FinanceController
@@ -948,6 +1000,7 @@ package "MODEL Package (models)" #E3F9EC {
 
   class Category {
     +category_id: int
+    +user_id: int
     +name: String
     +is_default: boolean
     +rename(new_name): boolean
@@ -955,15 +1008,21 @@ package "MODEL Package (models)" #E3F9EC {
   }
   class Budget {
     +budget_id: int
+    +user_id: int
     +name: String
     +amount: Decimal
     +period_type: PeriodType
+    +start_date: String
+    +end_date: String
+    +category_id: int (optional)
     +threshold_percent: int
     +status: BudgetStatus
+    +validate(): List<String>
     +overlaps(other): boolean
     +matches(expense): boolean
     +is_open(): boolean
     +close(): void
+    +close_if_ended(today): void
   }
   class Expense {
     +expense_id: int
