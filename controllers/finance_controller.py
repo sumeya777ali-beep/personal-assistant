@@ -247,15 +247,21 @@ def save_expense():
 
     alerts = refresh_budgets(db, user.user_id, get_now())
     flash("Expense saved.", "success")
-    calc = BudgetCalculator()
-    user_exps = db.user_items(db.expenses, user.user_id)
-    for b in db.user_items(db.budgets, user.user_id):
-        if b.matches(exp):
-            rem = format_money(calc.remaining(b, user_exps))
-            flash(f"Budget '{b.name}': remaining {rem} {user.currency} ({calc.percent_used(b, user_exps)}% used).", "info")
+    flash_budget_summaries(db, user, exp)
     for a in alerts:
         flash(a.build_message(), "notification")
     return redirect(url_for("finance.list_expenses"))
+
+
+def flash_budget_summaries(db, user, expense):
+    """Show 'remaining' and '% used' for every budget that this expense belongs to."""
+    calc = BudgetCalculator()
+    user_expenses = db.user_items(db.expenses, user.user_id)
+    for b in db.user_items(db.budgets, user.user_id):
+        if b.matches(expense):
+            remaining = format_money(calc.remaining(b, user_expenses))
+            used = calc.percent_used(b, user_expenses)
+            flash(f"Budget '{b.name}': remaining {remaining} {user.currency} ({used}% used).", "info")
 
 
 @finance_bp.route("/expenses/<int:expense_id>/delete", methods=["POST"])

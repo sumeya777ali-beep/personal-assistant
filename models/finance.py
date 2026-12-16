@@ -207,43 +207,50 @@ class Expense:
 
 
 class BudgetCalculator:
-    def __init__(self):
-        self.decimal_places = 2
+    """Calculates spending numbers for a budget and decides which alerts to raise."""
 
     def total_expenses(self, budget, expenses):
+        """Sum of all expenses that belong to this budget (same category + inside its dates)."""
         return sum((e.amount for e in expenses if budget.matches(e)), Decimal("0.00"))
 
     def remaining(self, budget, expenses):
         return budget.amount - self.total_expenses(budget, expenses)
 
     def exact_percent_used(self, budget, expenses):
+        """Exact percentage (e.g. 79.5). Alerts use THIS value, never the rounded one."""
         return self.total_expenses(budget, expenses) * 100 / budget.amount
 
     def percent_used(self, budget, expenses):
+        """Rounded percentage (79.5 -> 80). For display only."""
         return int(self.exact_percent_used(budget, expenses).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
     def evaluate_alerts(self, budget, expenses, now):
+        """Return the NEW alerts for this budget and update its status.
+
+        An alert is raised only when the status changes, so the same alert never repeats.
+        """
         if not budget.is_open():
             return []
+
         spent = self.total_expenses(budget, expenses)
-        exact_pct = self.exact_percent_used(budget, expenses)
+        reached_threshold = self.exact_percent_used(budget, expenses) >= budget.threshold_percent
+        exceeded = spent > budget.amount
         old_status = budget.status
-        now_text = now.strftime(DT_FMT)
+        time_text = now.strftime(DT_FMT)
+
         alerts = []
-
-        hit_threshold = exact_pct >= budget.threshold_percent
-        hit_exceeded = spent > budget.amount
-
-        if hit_threshold and old_status == BudgetStatus.NORMAL:
-            alerts.append(ThresholdAlert(0, budget.user_id, now_text, budget.budget_id,
-                                         budget.name, spent, budget.amount - spent, budget.threshold_percent))
-        if hit_exceeded and old_status != BudgetStatus.OVERSPENT:
-            alerts.append(BudgetExceededAlert(0, budget.user_id, now_text, budget.budget_id,
+        if reached_threshold and old_status == BudgetStatus.NORMAL:
+            alerts.append(ThresholdAlert(0, budget.user_id, time_text, budget.budget_id,
+                                         budget.name, spent, budget.amount - spent,
+                                         budget.threshold_percent))
+        if exceeded and old_status != BudgetStatus.OVERSPENT:
+            alerts.append(BudgetExceededAlert(0, budget.user_id, time_text, budget.budget_id,
                                               budget.name, spent - budget.amount))
 
-        if hit_exceeded:
+        # Most serious state first.
+        if exceeded:
             budget.status = BudgetStatus.OVERSPENT
-        elif hit_threshold:
+        elif reached_threshold:
             budget.status = BudgetStatus.THRESHOLD_REACHED
         else:
             budget.status = BudgetStatus.NORMAL
