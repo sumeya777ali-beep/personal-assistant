@@ -1,4 +1,4 @@
-@startuml 01_use_case_diagram
+@startuml 1 Use Case Diagram
 title Use Case Diagram - Personal Assistant Application
 left to right direction
 skinparam packageStyle rectangle
@@ -108,7 +108,7 @@ legend bottom
 endlegend
 @enduml
 
-@startuml 02_class_diagram
+@startuml 2 Class Diagram
 title Class Diagram - Personal Assistant Application
 skinparam classAttributeIconSize 0
 skinparam shadowing false
@@ -364,7 +364,7 @@ Budget --> BudgetStatus
 Reminder --> ReminderOffset
 @enduml
 
-@startuml 03_sequence_login
+@startuml 3 Sequence Diagram Log In
 title Sequence Diagram 1 - Log In (UC2)
 skinparam shadowing false
 actor "Guest" as G
@@ -417,7 +417,7 @@ else user found
 end
 @enduml
 
-@startuml 04_sequence_add_appointment
+@startuml 4 Sequence Diagram Add Appointment
 title Sequence Diagram 2 - Add Appointment with Conflict Alert (UC6, UC7)
 skinparam shadowing false
 actor "Registered User" as U
@@ -467,7 +467,7 @@ else details valid
 end
 @enduml
 
-@startuml 05_sequence_add_expense_alert
+@startuml 5 Sequence Diagram Record Expense and Budget Alert
 title Sequence Diagram 3 - Record Expense and Budget Alert (UC15, UC16, UC17)
 skinparam shadowing false
 actor "Registered User" as U
@@ -525,7 +525,7 @@ else valid
 end
 @enduml
 
-@startuml 06_sequence_event_reminder
+@startuml 6 Sequence Diagram Event Reminder
 title Sequence Diagram 4 - Event Reminder Notification (UC12, UC20)
 skinparam shadowing false
 actor "System Clock" as CLK
@@ -568,7 +568,7 @@ V -> N : dismiss()
 V -> DB : save(notification)
 @enduml
 
-@startuml 07_activity_register
+@startuml 7 Activity Diagram Register Account
 title Activity Diagram 1 - Register Account (UC1)
 skinparam shadowing false
 |Guest|
@@ -590,7 +590,7 @@ repeat while (All checks passed?) is (no) not (yes)
 stop
 @enduml
 
-@startuml 08_activity_add_appointment
+@startuml 8 Activity Diagram Add Appointment
 title Activity Diagram 2 - Add Appointment with Conflict Check (UC6, UC7)
 skinparam shadowing false
 |User|
@@ -620,7 +620,7 @@ repeat while (Ready to save?) is ([invalid, or user chose edit]) not ([valid and
 stop
 @enduml
 
-@startuml 09_activity_record_expense
+@startuml 9 Activity Diagram Record Expense
 title Activity Diagram 3 - Record Expense and Evaluate Alerts (UC15, UC16, UC17)
 skinparam shadowing false
 |User|
@@ -659,7 +659,7 @@ endif
 stop
 @enduml
 
-@startuml 10_activity_create_event
+@startuml 10 Activity Diagram Create Event
 title Activity Diagram 4 - Create Event with Reminders (UC11, UC12)
 skinparam shadowing false
 |User|
@@ -690,7 +690,7 @@ endif
 stop
 @enduml
 
-@startuml 11_state_task
+@startuml 11 State Transition Diagram Task
 title State Transition Diagram 1 - Task
 skinparam shadowing false
 hide empty description
@@ -715,7 +715,7 @@ state "To Do" as ToDo
 state "In Progress" as InProgress
 @enduml
 
-@startuml 12_state_budget
+@startuml 12 State Transition Diagram Budget
 title State Transition Diagram 2 - Budget
 skinparam shadowing false
 hide empty description
@@ -741,7 +741,7 @@ end note
 note right of Closed : No new alerts; editing is blocked.\nFinal totals remain viewable (FR6.10).
 @enduml
 
-@startuml 13_phase3_system_architecture_mvc
+@startuml 13 Phase 3 System Architecture MVC
 title Phase 3 System Architecture - Web MVC & Subsystem Components
 skinparam shadowing false
 skinparam componentStyle uml2
@@ -810,7 +810,7 @@ DashC --> IStore
 AppGuard --> IStore
 @enduml
 
-@startuml 14_phase3_refined_mvc_solid_class_diagram
+@startuml 14 Phase 3 Refined Class Diagram MVC and SOLID
 title Phase 3 Refined Class Diagram - MVC Architecture & SOLID Principles
 skinparam shadowing false
 skinparam packageStyle rectangle
