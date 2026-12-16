@@ -1,30 +1,34 @@
-# PlannerItem abstract class + Appointment, Task, Goal, Event, Reminder,
-# ConflictChecker, ReminderScheduler (FR3, FR4, FR7, FR8 — Class Diagram Section 11).
-
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 
 from models.notification import EventReminderNotification
-from models.user import DT_FMT, is_valid_date, is_valid_time
+from models.user import TIME_FORMAT, is_valid_date, is_valid_time
 
 
 class Priority:
-    HIGH, MEDIUM, LOW = "High", "Medium", "Low"
+    HIGH = "High"
+    MEDIUM = "Medium"
+    LOW = "Low"
     ALL = [HIGH, MEDIUM, LOW]
 
 
 class TaskStatus:
-    TO_DO, IN_PROGRESS, COMPLETED, OVERDUE = "To Do", "In Progress", "Completed", "Overdue"
+    TO_DO = "To Do"
+    IN_PROGRESS = "In Progress"
+    COMPLETED = "Completed"
+    OVERDUE = "Overdue"
     ALL = [TO_DO, IN_PROGRESS, COMPLETED, OVERDUE]
     USER_CAN_CHOOSE = [TO_DO, IN_PROGRESS, COMPLETED]
 
 
 class GoalStatus:
-    ACTIVE, COMPLETED = "Active", "Completed"
+    ACTIVE = "Active"
+    COMPLETED = "Completed"
 
 
 class EventType:
-    PERSONAL, SOCIAL = "Personal", "Social"
+    PERSONAL = "Personal"
+    SOCIAL = "Social"
     ALL = [PERSONAL, SOCIAL]
 
 
@@ -80,23 +84,42 @@ class Appointment(PlannerItem):
         return errors
 
     def overlaps_with(self, other):
-        return self.date == other.date and self.start_time < other.end_time and other.start_time < self.end_time
+        if self.date != other.date:
+            return False
+        if self.start_time < other.end_time and other.start_time < self.end_time:
+            return True
+        return False
 
     def start_datetime(self):
-        return datetime.strptime(f"{self.date} {self.start_time}", "%Y-%m-%d %H:%M")
+        return datetime.strptime(self.date + " " + self.start_time, "%Y-%m-%d %H:%M")
 
     def describe(self):
-        return f"Appointment '{self.title}' ({self.date} {self.start_time}-{self.end_time})"
+        return "Appointment '" + self.title + "' (" + self.date + " " + self.start_time + "-" + self.end_time + ")"
 
     def to_dict(self):
-        return {"item_id": self.item_id, "user_id": self.user_id, "title": self.title,
-                "date": self.date, "start_time": self.start_time, "end_time": self.end_time,
-                "location": self.location, "notes": self.notes}
+        return {
+            "item_id": self.item_id,
+            "user_id": self.user_id,
+            "title": self.title,
+            "date": self.date,
+            "start_time": self.start_time,
+            "end_time": self.end_time,
+            "location": self.location,
+            "notes": self.notes,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Appointment(d["item_id"], d["user_id"], d["title"], d["date"],
-                           d["start_time"], d["end_time"], d["location"], d["notes"])
+    def from_dict(data):
+        return Appointment(
+            data["item_id"],
+            data["user_id"],
+            data["title"],
+            data["date"],
+            data["start_time"],
+            data["end_time"],
+            data["location"],
+            data["notes"],
+        )
 
 
 class Task(PlannerItem):
@@ -127,33 +150,56 @@ class Task(PlannerItem):
         return errors
 
     def is_past_due(self, now):
-        end = f"{self.due_date} {self.due_time}:00" if self.has_due_time() else f"{self.due_date} 23:59:59"
-        return now > datetime.strptime(end, DT_FMT)
+        if self.has_due_time():
+            end_text = self.due_date + " " + self.due_time + ":00"
+        else:
+            end_text = self.due_date + " 23:59:59"
+        return now > datetime.strptime(end_text, TIME_FORMAT)
 
     def change_status(self, new_status, now):
         if new_status not in TaskStatus.USER_CAN_CHOOSE:
             return False
-        if self.__status == TaskStatus.OVERDUE and new_status != TaskStatus.COMPLETED and self.is_past_due(now):
-            return False
+        if self.__status == TaskStatus.OVERDUE and new_status != TaskStatus.COMPLETED:
+            if self.is_past_due(now):
+                return False
         self.__status = new_status
         return True
 
     def mark_overdue_if_past(self, now):
-        if self.__status in [TaskStatus.TO_DO, TaskStatus.IN_PROGRESS] and self.is_past_due(now):
-            self.__status = TaskStatus.OVERDUE
+        if self.__status == TaskStatus.TO_DO or self.__status == TaskStatus.IN_PROGRESS:
+            if self.is_past_due(now):
+                self.__status = TaskStatus.OVERDUE
 
     def describe(self):
-        return f"Task '{self.title}' due {self.due_date} {self.due_time}".strip()
+        text = "Task '" + self.title + "' due " + self.due_date
+        if self.due_time != "":
+            text = text + " " + self.due_time
+        return text
 
     def to_dict(self):
-        return {"item_id": self.item_id, "user_id": self.user_id, "title": self.title,
-                "due_date": self.due_date, "due_time": self.due_time, "priority": self.priority,
-                "description": self.description, "status": self.__status}
+        return {
+            "item_id": self.item_id,
+            "user_id": self.user_id,
+            "title": self.title,
+            "due_date": self.due_date,
+            "due_time": self.due_time,
+            "priority": self.priority,
+            "description": self.description,
+            "status": self.__status,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Task(d["item_id"], d["user_id"], d["title"], d["due_date"], d["due_time"],
-                    d["priority"], d["description"], d["status"])
+    def from_dict(data):
+        return Task(
+            data["item_id"],
+            data["user_id"],
+            data["title"],
+            data["due_date"],
+            data["due_time"],
+            data["priority"],
+            data["description"],
+            data["status"],
+        )
 
 
 class Goal(PlannerItem):
@@ -180,23 +226,41 @@ class Goal(PlannerItem):
 
     def update_progress(self, value):
         text = str(value).strip()
-        if not text.isdigit() or int(text) > 100:
+        if not text.isdigit():
             return False
-        self.__progress = int(text)
-        self.__status = GoalStatus.COMPLETED if self.__progress == 100 else GoalStatus.ACTIVE
+        number = int(text)
+        if number > 100:
+            return False
+        self.__progress = number
+        if self.__progress == 100:
+            self.__status = GoalStatus.COMPLETED
+        else:
+            self.__status = GoalStatus.ACTIVE
         return True
 
     def describe(self):
-        return f"Goal '{self.title}' ({self.__progress}%)"
+        return "Goal '" + self.title + "' (" + str(self.__progress) + "%)"
 
     def to_dict(self):
-        return {"item_id": self.item_id, "user_id": self.user_id, "title": self.title,
-                "description": self.description, "target_date": self.target_date,
-                "progress": self.__progress}
+        return {
+            "item_id": self.item_id,
+            "user_id": self.user_id,
+            "title": self.title,
+            "description": self.description,
+            "target_date": self.target_date,
+            "progress": self.__progress,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Goal(d["item_id"], d["user_id"], d["title"], d["description"], d["target_date"], d["progress"])
+    def from_dict(data):
+        return Goal(
+            data["item_id"],
+            data["user_id"],
+            data["title"],
+            data["description"],
+            data["target_date"],
+            data["progress"],
+        )
 
 
 class Reminder:
@@ -208,27 +272,36 @@ class Reminder:
 
     def compute_fire_at(self, event_time):
         if self.offset == ReminderOffset.ONE_HOUR_BEFORE:
-            dt = event_time - timedelta(hours=1)
+            fire_time = event_time - timedelta(hours=1)
         elif self.offset == ReminderOffset.ONE_DAY_BEFORE:
-            dt = event_time - timedelta(days=1)
+            fire_time = event_time - timedelta(days=1)
         else:
-            dt = event_time
-        self.fire_at = dt.strftime(DT_FMT)
-        return dt
+            fire_time = event_time
+        self.fire_at = fire_time.strftime(TIME_FORMAT)
+        return fire_time
 
     def is_due(self, now):
-        return not self.sent and now >= datetime.strptime(self.fire_at, DT_FMT)
+        if self.sent:
+            return False
+        return now >= datetime.strptime(self.fire_at, TIME_FORMAT)
 
     def mark_sent(self):
         self.sent = True
 
     def to_dict(self):
-        return {"reminder_id": self.reminder_id, "offset": self.offset,
-                "fire_at": self.fire_at, "sent": self.sent}
+        return {
+            "reminder_id": self.reminder_id,
+            "offset": self.offset,
+            "fire_at": self.fire_at,
+            "sent": self.sent,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Reminder(d.get("reminder_id", 0), d["offset"], d["fire_at"], d["sent"])
+    def from_dict(data):
+        rem_id = 0
+        if "reminder_id" in data:
+            rem_id = data["reminder_id"]
+        return Reminder(rem_id, data["offset"], data["fire_at"], data["sent"])
 
 
 class Event(PlannerItem):
@@ -237,11 +310,14 @@ class Event(PlannerItem):
         super().__init__(item_id, user_id, title, description)
         self.event_date = event_date.strip()
         self.event_time = event_time.strip()
-        self.event_type = event_type if event_type in EventType.ALL else EventType.PERSONAL
+        if event_type in EventType.ALL:
+            self.event_type = event_type
+        else:
+            self.event_type = EventType.PERSONAL
         self.reminders = []
 
     def get_datetime(self):
-        return datetime.strptime(f"{self.event_date} {self.event_time}", "%Y-%m-%d %H:%M")
+        return datetime.strptime(self.event_date + " " + self.event_time, "%Y-%m-%d %H:%M")
 
     def is_past(self, now):
         return self.get_datetime() < now
@@ -254,61 +330,86 @@ class Event(PlannerItem):
             errors.append("Date is required.")
         if not is_valid_time(self.event_time):
             errors.append("Time is required.")
-        if not errors and self.is_past(now):
+        if len(errors) == 0 and self.is_past(now):
             errors.append("Event date and time cannot be in the past.")
         return errors
 
     def add_reminder(self, offset, now, reminder_id=0):
         if offset not in ReminderOffset.ALL:
             return False
-        rem = Reminder(reminder_id, offset)
-        if rem.compute_fire_at(self.get_datetime()) < now:
+        reminder = Reminder(reminder_id, offset)
+        if reminder.compute_fire_at(self.get_datetime()) < now:
             return False
-        self.reminders.append(rem)
+        self.reminders.append(reminder)
         return True
 
     def recalculate_reminders(self, offsets, now):
         self.reminders = []
         skipped = []
-        for idx, offset in enumerate(offsets, start=1):
-            if not self.add_reminder(offset, now, idx):
+        number = 1
+        for offset in offsets:
+            if not self.add_reminder(offset, now, number):
                 skipped.append(offset)
+            number = number + 1
         return skipped
 
     def describe(self):
-        return f"Event '{self.title}' on {self.event_date} at {self.event_time}"
+        return "Event '" + self.title + "' on " + self.event_date + " at " + self.event_time
 
     def to_dict(self):
-        return {"item_id": self.item_id, "user_id": self.user_id, "title": self.title,
-                "event_date": self.event_date, "event_time": self.event_time,
-                "event_type": self.event_type, "description": self.description,
-                "reminders": [r.to_dict() for r in self.reminders]}
+        reminder_list = []
+        for rem in self.reminders:
+            reminder_list.append(rem.to_dict())
+        return {
+            "item_id": self.item_id,
+            "user_id": self.user_id,
+            "title": self.title,
+            "event_date": self.event_date,
+            "event_time": self.event_time,
+            "event_type": self.event_type,
+            "description": self.description,
+            "reminders": reminder_list,
+        }
 
     @staticmethod
-    def from_dict(d):
-        ev = Event(d["item_id"], d["user_id"], d["title"], d["event_date"],
-                   d["event_time"], d["event_type"], d["description"])
-        ev.reminders = [Reminder.from_dict(r) for r in d["reminders"]]
-        return ev
+    def from_dict(data):
+        event = Event(
+            data["item_id"],
+            data["user_id"],
+            data["title"],
+            data["event_date"],
+            data["event_time"],
+            data["event_type"],
+            data["description"],
+        )
+        for rem_data in data["reminders"]:
+            event.reminders.append(Reminder.from_dict(rem_data))
+        return event
 
 
 class ConflictChecker:
     def __init__(self):
         self.back_to_back_is_conflict = False
 
-    def find_appointment_conflicts(self, candidate, existing):
-        return [a for a in existing if a.item_id != candidate.item_id and candidate.overlaps_with(a)]
+    def find_appointment_conflicts(self, new_appt, existing):
+        conflicts = []
+        for appt in existing:
+            if appt.item_id != new_appt.item_id and new_appt.overlaps_with(appt):
+                conflicts.append(appt)
+        return conflicts
 
     def find_task_conflicts(self, task, appointments, tasks):
         if not task.has_due_time():
             return []
-        conflicts = [a for a in appointments
-                     if a.date == task.due_date and a.start_time <= task.due_time < a.end_time]
+        conflicts = []
+        for appt in appointments:
+            if appt.date == task.due_date and appt.start_time <= task.due_time < appt.end_time:
+                conflicts.append(appt)
         if task.priority == Priority.HIGH:
-            for t in tasks:
-                if (t.item_id != task.item_id and t.priority == Priority.HIGH
-                        and t.due_date == task.due_date and t.due_time == task.due_time):
-                    conflicts.append(t)
+            for other in tasks:
+                if (other.item_id != task.item_id and other.priority == Priority.HIGH
+                        and other.due_date == task.due_date and other.due_time == task.due_time):
+                    conflicts.append(other)
         return conflicts
 
 
@@ -317,11 +418,17 @@ class ReminderScheduler:
         self.check_interval_minutes = 1
 
     def check_due_reminders(self, events, now):
-        due = []
-        for ev in events:
-            for rem in ev.reminders:
+        due_list = []
+        for event in events:
+            for rem in event.reminders:
                 if rem.is_due(now):
                     rem.mark_sent()
-                    due.append(EventReminderNotification(
-                        0, ev.user_id, now.strftime(DT_FMT), ev.title, f"{ev.event_date} {ev.event_time}"))
-        return due
+                    note = EventReminderNotification(
+                        0,
+                        event.user_id,
+                        now.strftime(TIME_FORMAT),
+                        event.title,
+                        event.event_date + " " + event.event_time,
+                    )
+                    due_list.append(note)
+        return due_list

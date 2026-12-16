@@ -1,5 +1,3 @@
-# Abstract Notification + 3 subclasses (Abstraction, Inheritance, Polymorphism).
-
 from abc import ABC, abstractmethod
 from decimal import Decimal
 
@@ -41,15 +39,21 @@ class EventReminderNotification(Notification):
         self.event_date_time = event_date_time
 
     def build_message(self):
-        return f"Reminder: '{self.event_title}' on {self.event_date_time}"
+        return "Reminder: '" + self.event_title + "' on " + self.event_date_time
 
     def get_kind(self):
         return "reminder"
 
     def to_dict(self):
-        return {"kind": "reminder", "notification_id": self.notification_id, "user_id": self.user_id,
-                "created_at": self.created_at, "dismissed": self.dismissed,
-                "event_title": self.event_title, "event_date_time": self.event_date_time}
+        return {
+            "kind": "reminder",
+            "notification_id": self.notification_id,
+            "user_id": self.user_id,
+            "created_at": self.created_at,
+            "dismissed": self.dismissed,
+            "event_title": self.event_title,
+            "event_date_time": self.event_date_time,
+        }
 
 
 class ThresholdAlert(Notification):
@@ -63,18 +67,29 @@ class ThresholdAlert(Notification):
         self.threshold_percent = threshold_percent
 
     def build_message(self):
-        return (f"Budget '{self.budget_name}' reached {self.threshold_percent}% threshold: "
-                f"spent {format_money(self.amount_spent)}, remaining {format_money(self.amount_remaining)}.")
+        return (
+            "Budget '" + self.budget_name + "' reached "
+            + str(self.threshold_percent) + "% threshold: spent "
+            + format_money(self.amount_spent) + ", remaining "
+            + format_money(self.amount_remaining) + "."
+        )
 
     def get_kind(self):
         return "threshold"
 
     def to_dict(self):
-        return {"kind": "threshold", "notification_id": self.notification_id, "user_id": self.user_id,
-                "created_at": self.created_at, "dismissed": self.dismissed,
-                "budget_id": self.budget_id, "budget_name": self.budget_name,
-                "amount_spent": str(self.amount_spent), "amount_remaining": str(self.amount_remaining),
-                "threshold_percent": self.threshold_percent}
+        return {
+            "kind": "threshold",
+            "notification_id": self.notification_id,
+            "user_id": self.user_id,
+            "created_at": self.created_at,
+            "dismissed": self.dismissed,
+            "budget_id": self.budget_id,
+            "budget_name": self.budget_name,
+            "amount_spent": str(self.amount_spent),
+            "amount_remaining": str(self.amount_remaining),
+            "threshold_percent": self.threshold_percent,
+        }
 
 
 class BudgetExceededAlert(Notification):
@@ -86,25 +101,52 @@ class BudgetExceededAlert(Notification):
         self.amount_exceeded = Decimal(amount_exceeded)
 
     def build_message(self):
-        return f"Budget '{self.budget_name}' exceeded by {format_money(self.amount_exceeded)}."
+        return "Budget '" + self.budget_name + "' exceeded by " + format_money(self.amount_exceeded) + "."
 
     def get_kind(self):
         return "exceeded"
 
     def to_dict(self):
-        return {"kind": "exceeded", "notification_id": self.notification_id, "user_id": self.user_id,
-                "created_at": self.created_at, "dismissed": self.dismissed,
-                "budget_id": self.budget_id, "budget_name": self.budget_name,
-                "amount_exceeded": str(self.amount_exceeded)}
+        return {
+            "kind": "exceeded",
+            "notification_id": self.notification_id,
+            "user_id": self.user_id,
+            "created_at": self.created_at,
+            "dismissed": self.dismissed,
+            "budget_id": self.budget_id,
+            "budget_name": self.budget_name,
+            "amount_exceeded": str(self.amount_exceeded),
+        }
 
 
-def notification_from_dict(d):
-    if d["kind"] == "reminder":
-        return EventReminderNotification(d["notification_id"], d["user_id"], d["created_at"],
-                                         d["event_title"], d["event_date_time"], d["dismissed"])
-    if d["kind"] == "threshold":
-        return ThresholdAlert(d["notification_id"], d["user_id"], d["created_at"], d["budget_id"],
-                              d["budget_name"], d["amount_spent"], d["amount_remaining"],
-                              d["threshold_percent"], d["dismissed"])
-    return BudgetExceededAlert(d["notification_id"], d["user_id"], d["created_at"], d["budget_id"],
-                               d["budget_name"], d["amount_exceeded"], d["dismissed"])
+def notification_from_dict(data):
+    if data["kind"] == "reminder":
+        return EventReminderNotification(
+            data["notification_id"],
+            data["user_id"],
+            data["created_at"],
+            data["event_title"],
+            data["event_date_time"],
+            data["dismissed"],
+        )
+    if data["kind"] == "threshold":
+        return ThresholdAlert(
+            data["notification_id"],
+            data["user_id"],
+            data["created_at"],
+            data["budget_id"],
+            data["budget_name"],
+            data["amount_spent"],
+            data["amount_remaining"],
+            data["threshold_percent"],
+            data["dismissed"],
+        )
+    return BudgetExceededAlert(
+        data["notification_id"],
+        data["user_id"],
+        data["created_at"],
+        data["budget_id"],
+        data["budget_name"],
+        data["amount_exceeded"],
+        data["dismissed"],
+    )

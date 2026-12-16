@@ -1,13 +1,10 @@
-# User and Session classes (FR1, FR2 — Sequence Diagram 1 & Activity Diagram 1).
-
 import hashlib
 import math
 import os
-import re
 import uuid
 from datetime import datetime, timedelta
 
-DT_FMT = "%Y-%m-%d %H:%M:%S"
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 CURRENCIES = ["EGP", "USD", "EUR", "SAR", "AED", "GBP"]
 
 
@@ -27,21 +24,51 @@ def is_valid_time(text):
         return False
 
 
+def is_valid_email(text):
+    if " " in text or "@" not in text:
+        return False
+    parts = text.split("@")
+    if len(parts) != 2:
+        return False
+    left = parts[0]
+    right = parts[1]
+    if left == "" or "." not in right:
+        return False
+    domain_parts = right.split(".")
+    for part in domain_parts:
+        if part == "":
+            return False
+    return True
+
+
 def check_password_rules(password):
     problems = []
+    has_upper = False
+    has_lower = False
+    has_digit = False
+
+    for ch in password:
+        if ch.isupper():
+            has_upper = True
+        if ch.islower():
+            has_lower = True
+        if ch.isdigit():
+            has_digit = True
+
     if len(password) < 8:
         problems.append("at least 8 characters")
-    if not any(c.isupper() for c in password):
+    if not has_upper:
         problems.append("at least one uppercase letter")
-    if not any(c.islower() for c in password):
+    if not has_lower:
         problems.append("at least one lowercase letter")
-    if not any(c.isdigit() for c in password):
+    if not has_digit:
         problems.append("at least one digit")
     return problems
 
 
 def hash_password(password, salt):
-    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000).hex()
+    hashed = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000)
+    return hashed.hex()
 
 
 class User:
@@ -54,7 +81,6 @@ class User:
         self.phone = phone.strip()
         self.date_of_birth = date_of_birth.strip()
         self.currency = currency
-        # Private fields (Encapsulation)
         self.__password_hash = password_hash
         self.__salt = salt
         self.__failed_attempts = failed_attempts
@@ -70,16 +96,18 @@ class User:
             errors.append("Password is required.")
         if confirmation == "":
             errors.append("Password confirmation is required.")
-        if errors:
+        if len(errors) > 0:
             return errors
-        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email.strip()):
+
+        if not is_valid_email(email.strip()):
             errors.append("Invalid email format.")
         problems = check_password_rules(password)
-        if problems:
+        if len(problems) > 0:
             errors.append("Password needs: " + ", ".join(problems) + ".")
         if password != confirmation:
             errors.append("Password confirmation does not match.")
-        if not errors:
+
+        if len(errors) == 0:
             self.full_name = full_name.strip()
             self.email = email.strip().lower()
             self.__salt = os.urandom(16).hex()
@@ -98,19 +126,22 @@ class User:
     def is_locked(self, now):
         if self.__locked_until == "":
             return False
-        return now < datetime.strptime(self.__locked_until, DT_FMT)
+        end_time = datetime.strptime(self.__locked_until, TIME_FORMAT)
+        return now < end_time
 
     def remaining_lock_minutes(self, now):
         if not self.is_locked(now):
             return 0
-        secs = (datetime.strptime(self.__locked_until, DT_FMT) - now).total_seconds()
-        return math.ceil(secs / 60)
+        end_time = datetime.strptime(self.__locked_until, TIME_FORMAT)
+        seconds = (end_time - now).total_seconds()
+        return math.ceil(seconds / 60)
 
     def record_failed_attempt(self):
-        self.__failed_attempts += 1
+        self.__failed_attempts = self.__failed_attempts + 1
 
     def lock(self, now):
-        self.__locked_until = (now + timedelta(minutes=15)).strftime(DT_FMT)
+        unlock_time = now + timedelta(minutes=15)
+        self.__locked_until = unlock_time.strftime(TIME_FORMAT)
         self.__failed_attempts = 0
 
     def reset_failed_attempts(self):
@@ -118,47 +149,74 @@ class User:
 
     def update_profile(self, name, phone, dob, currency, today):
         errors = []
-        name, phone, dob = name.strip(), phone.strip(), dob.strip()
+        name = name.strip()
+        phone = phone.strip()
+        dob = dob.strip()
+
         if len(name) < 2 or len(name) > 50:
             errors.append("Full name must be 2 to 50 characters.")
-        if phone != "" and (not phone.isdigit() or len(phone) < 7 or len(phone) > 15):
-            errors.append("Phone must be 7 to 15 digits.")
-        if dob != "" and (not is_valid_date(dob) or dob >= today):
-            errors.append("Date of birth must be in the past.")
+        if phone != "":
+            if not phone.isdigit() or len(phone) < 7 or len(phone) > 15:
+                errors.append("Phone must be 7 to 15 digits.")
+        if dob != "":
+            if not is_valid_date(dob) or dob >= today:
+                errors.append("Date of birth must be in the past.")
         if currency not in CURRENCIES:
             errors.append("Invalid currency.")
-        if not errors:
-            self.full_name, self.phone, self.date_of_birth, self.currency = name, phone, dob, currency
+
+        if len(errors) == 0:
+            self.full_name = name
+            self.phone = phone
+            self.date_of_birth = dob
+            self.currency = currency
         return errors
 
     def change_password(self, current, new_password, confirmation):
         if not self.verify_password(current):
             return ["Current password is wrong."]
+
         errors = []
         problems = check_password_rules(new_password)
-        if problems:
+        if len(problems) > 0:
             errors.append("New password needs: " + ", ".join(problems) + ".")
         if new_password == current:
             errors.append("New password must differ from current password.")
         if new_password != confirmation:
             errors.append("Password confirmation does not match.")
-        if not errors:
+
+        if len(errors) == 0:
             self.__salt = os.urandom(16).hex()
             self.__password_hash = hash_password(new_password, self.__salt)
         return errors
 
     def to_dict(self):
         return {
-            "user_id": self.user_id, "full_name": self.full_name, "email": self.email,
-            "password_hash": self.__password_hash, "salt": self.__salt,
-            "phone": self.phone, "date_of_birth": self.date_of_birth, "currency": self.currency,
-            "failed_attempts": self.__failed_attempts, "locked_until": self.__locked_until,
+            "user_id": self.user_id,
+            "full_name": self.full_name,
+            "email": self.email,
+            "password_hash": self.__password_hash,
+            "salt": self.__salt,
+            "phone": self.phone,
+            "date_of_birth": self.date_of_birth,
+            "currency": self.currency,
+            "failed_attempts": self.__failed_attempts,
+            "locked_until": self.__locked_until,
         }
 
     @staticmethod
-    def from_dict(d):
-        return User(d["user_id"], d["full_name"], d["email"], d["password_hash"], d["salt"],
-                    d["phone"], d["date_of_birth"], d["currency"], d["failed_attempts"], d["locked_until"])
+    def from_dict(data):
+        return User(
+            data["user_id"],
+            data["full_name"],
+            data["email"],
+            data["password_hash"],
+            data["salt"],
+            data["phone"],
+            data["date_of_birth"],
+            data["currency"],
+            data["failed_attempts"],
+            data["locked_until"],
+        )
 
 
 class Session:
@@ -171,27 +229,40 @@ class Session:
 
     @staticmethod
     def start(user, now):
-        t = now.strftime(DT_FMT)
-        return Session(uuid.uuid4().hex, user.user_id, t, t, True)
+        time_text = now.strftime(TIME_FORMAT)
+        new_id = uuid.uuid4().hex
+        return Session(new_id, user.user_id, time_text, time_text, True)
 
     def touch(self, now):
-        self.last_activity_at = now.strftime(DT_FMT)
+        self.last_activity_at = now.strftime(TIME_FORMAT)
 
     def is_expired(self, now):
         if not self.active:
             return True
-        last = datetime.strptime(self.last_activity_at, DT_FMT)
-        return (now - last) >= timedelta(minutes=30)
+        last_time = datetime.strptime(self.last_activity_at, TIME_FORMAT)
+        return (now - last_time) >= timedelta(minutes=30)
 
     def end(self):
         self.active = False
 
     def to_dict(self):
-        return {"session_id": self.session_id, "user_id": self.user_id,
-                "started_at": self.started_at, "last_activity_at": self.last_activity_at,
-                "active": self.active}
+        return {
+            "session_id": self.session_id,
+            "user_id": self.user_id,
+            "started_at": self.started_at,
+            "last_activity_at": self.last_activity_at,
+            "active": self.active,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Session(d["session_id"], d["user_id"], d["started_at"],
-                       d["last_activity_at"], d.get("active", True))
+    def from_dict(data):
+        active_val = True
+        if "active" in data:
+            active_val = data["active"]
+        return Session(
+            data["session_id"],
+            data["user_id"],
+            data["started_at"],
+            data["last_activity_at"],
+            active_val,
+        )

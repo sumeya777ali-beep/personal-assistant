@@ -1,52 +1,80 @@
-# Category, Budget, Expense and BudgetCalculator (FR5, FR6 — Decimal arithmetic C4).
-
 import calendar
-import re
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from models.notification import BudgetExceededAlert, ThresholdAlert
-from models.user import DT_FMT, is_valid_date
+from models.user import TIME_FORMAT, is_valid_date
 
-DEFAULT_CATEGORIES = ["Food and Groceries", "Transport", "Rent and Utilities",
-                      "Education", "Entertainment", "Health", "Shopping", "Other"]
+DEFAULT_CATEGORIES = [
+    "Food and Groceries",
+    "Transport",
+    "Rent and Utilities",
+    "Education",
+    "Entertainment",
+    "Health",
+    "Shopping",
+    "Other",
+]
+
+
+def is_plain_digits(text):
+    if text == "":
+        return False
+    for ch in text:
+        if ch not in "0123456789":
+            return False
+    return True
 
 
 def parse_amount(text):
-    # Plain decimal input only; do not accept exponents, NaN or infinity.
-    t = str(text).strip()
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", t):
-        return None
-    try:
-        val = Decimal(t)
-        if val <= 0 or val != val.quantize(Decimal("0.01")):
+    value_text = str(text).strip()
+    if "." in value_text:
+        parts = value_text.split(".")
+        if len(parts) != 2:
             return None
-        return val
+        if not is_plain_digits(parts[0]) or not is_plain_digits(parts[1]):
+            return None
+        if len(parts[1]) < 1 or len(parts[1]) > 2:
+            return None
+    else:
+        if not is_plain_digits(value_text):
+            return None
+
+    try:
+        amount = Decimal(value_text)
+        if amount <= 0 or amount != amount.quantize(Decimal("0.01")):
+            return None
+        return amount
     except InvalidOperation:
         return None
 
 
 def parse_threshold(text):
-    t = str(text).strip()
-    if t == "":
+    value_text = str(text).strip()
+    if value_text == "":
         return 80
-    if not re.fullmatch(r"[0-9]{1,3}", t):
+    if not is_plain_digits(value_text) or len(value_text) > 3:
         return None
-    value = int(t)
-    return value if 1 <= value <= 100 else None
+    number = int(value_text)
+    if number < 1 or number > 100:
+        return None
+    return number
 
 
-def _budget_date(text):
-    # Canonical ISO dates allow reliable inclusive range comparisons.
+def read_date(text):
     try:
-        value = datetime.strptime(text, "%Y-%m-%d").date()
-        return value if value.isoformat() == text else None
+        date_val = datetime.strptime(text, "%Y-%m-%d").date()
+        if date_val.isoformat() == text:
+            return date_val
+        return None
     except (TypeError, ValueError):
         return None
 
 
 class PeriodType:
-    WEEKLY, MONTHLY, CUSTOM = "Weekly", "Monthly", "Custom"
+    WEEKLY = "Weekly"
+    MONTHLY = "Monthly"
+    CUSTOM = "Custom"
     ALL = [WEEKLY, MONTHLY, CUSTOM]
 
 
@@ -71,15 +99,22 @@ class Category:
         return True
 
     def has_expenses(self, expenses):
-        return any(e.category_id == self.category_id for e in expenses)
+        for exp in expenses:
+            if exp.category_id == self.category_id:
+                return True
+        return False
 
     def to_dict(self):
-        return {"category_id": self.category_id, "user_id": self.user_id,
-                "name": self.name, "is_default": self.is_default}
+        return {
+            "category_id": self.category_id,
+            "user_id": self.user_id,
+            "name": self.name,
+            "is_default": self.is_default,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Category(d["category_id"], d["user_id"], d["name"], d["is_default"])
+    def from_dict(data):
+        return Category(data["category_id"], data["user_id"], data["name"], data["is_default"])
 
 
 class Budget:
@@ -92,25 +127,26 @@ class Budget:
         self.period_type = period_type
         self.start_date = start_date.strip()
         self.end_date = end_date.strip()
-        self.category_id = category_id   # None means "All categories"
+        self.category_id = category_id
         self.threshold_percent = threshold_percent
         self.status = status
-        start = _budget_date(self.start_date)
-        if self.period_type in (PeriodType.WEEKLY, PeriodType.MONTHLY):
+
+        start = read_date(self.start_date)
+        if self.period_type == PeriodType.WEEKLY or self.period_type == PeriodType.MONTHLY:
             self.end_date = ""
-            if start:
+            if start is not None:
                 try:
                     if self.period_type == PeriodType.WEEKLY:
                         end = start + timedelta(days=6)
                     else:
-                        # Inclusive month: day before next month's anniversary,
-                        # or the last day of next month if that day does not exist.
-                        year, month = start.year, start.month + 1
+                        year = start.year
+                        month = start.month + 1
                         if month == 13:
-                            year, month = year + 1, 1
-                        last = calendar.monthrange(year, month)[1]
-                        if start.day > last:
-                            end = start.replace(year=year, month=month, day=last)
+                            year = year + 1
+                            month = 1
+                        last_day = calendar.monthrange(year, month)[1]
+                        if start.day > last_day:
+                            end = start.replace(year=year, month=month, day=last_day)
                         else:
                             end = start.replace(year=year, month=month) - timedelta(days=1)
                     self.end_date = end.isoformat()
@@ -125,27 +161,40 @@ class Budget:
             errors.append("Amount must be > 0 with at most 2 decimals.")
         if self.period_type not in PeriodType.ALL:
             errors.append("Invalid period type.")
-        start, end = _budget_date(self.start_date), _budget_date(self.end_date)
+
+        start = read_date(self.start_date)
+        end = read_date(self.end_date)
         if start is None:
             errors.append("Start date is required.")
+
         if self.period_type == PeriodType.CUSTOM:
             if end is None:
                 errors.append("End date is required for custom period.")
-            elif start and end < start:
+            elif start is not None and end < start:
                 errors.append("End date cannot be before start date.")
-        elif self.period_type in (PeriodType.WEEKLY, PeriodType.MONTHLY) and start and not end:
-            errors.append("Budget period exceeds the supported date range.")
-        if type(self.threshold_percent) is not int or not (1 <= self.threshold_percent <= 100):
+        elif self.period_type == PeriodType.WEEKLY or self.period_type == PeriodType.MONTHLY:
+            if start is not None and end is None:
+                errors.append("Budget period exceeds the supported date range.")
+
+        if type(self.threshold_percent) is not int or self.threshold_percent < 1 or self.threshold_percent > 100:
             errors.append("Threshold must be between 1 and 100.")
         return errors
 
     def overlaps(self, other):
-        return (self.budget_id != other.budget_id and self.category_id == other.category_id
-                and self.start_date <= other.end_date and other.start_date <= self.end_date)
+        if self.budget_id == other.budget_id:
+            return False
+        if self.category_id != other.category_id:
+            return False
+        if self.start_date <= other.end_date and other.start_date <= self.end_date:
+            return True
+        return False
 
     def matches(self, expense):
-        cat_ok = (self.category_id is None or self.category_id == expense.category_id)
-        return cat_ok and (self.start_date <= expense.date <= self.end_date)
+        if self.category_id is not None and self.category_id != expense.category_id:
+            return False
+        if self.start_date <= expense.date <= self.end_date:
+            return True
+        return False
 
     def is_open(self):
         return self.status != BudgetStatus.CLOSED
@@ -158,19 +207,35 @@ class Budget:
             self.close()
 
     def to_dict(self):
-        return {"budget_id": self.budget_id, "user_id": self.user_id, "name": self.name,
-                "amount": str(self.amount), "period_type": self.period_type,
-                "start_date": self.start_date, "end_date": self.end_date,
-                "category_id": self.category_id, "threshold_percent": self.threshold_percent,
-                "status": self.status}
+        return {
+            "budget_id": self.budget_id,
+            "user_id": self.user_id,
+            "name": self.name,
+            "amount": str(self.amount),
+            "period_type": self.period_type,
+            "start_date": self.start_date,
+            "end_date": self.end_date,
+            "category_id": self.category_id,
+            "threshold_percent": self.threshold_percent,
+            "status": self.status,
+        }
 
     @staticmethod
-    def from_dict(d):
-        b = Budget(d["budget_id"], d["user_id"], d["name"], Decimal(d["amount"]),
-                   d["period_type"], d["start_date"], d["end_date"], d["category_id"],
-                   d["threshold_percent"], d["status"])
-        b.end_date = d["end_date"]
-        return b
+    def from_dict(data):
+        budget = Budget(
+            data["budget_id"],
+            data["user_id"],
+            data["name"],
+            Decimal(data["amount"]),
+            data["period_type"],
+            data["start_date"],
+            data["end_date"],
+            data["category_id"],
+            data["threshold_percent"],
+            data["status"],
+        )
+        budget.end_date = data["end_date"]
+        return budget
 
 
 class Expense:
@@ -197,60 +262,84 @@ class Expense:
         return errors
 
     def to_dict(self):
-        return {"expense_id": self.expense_id, "user_id": self.user_id, "amount": str(self.amount),
-                "date": self.date, "category_id": self.category_id, "description": self.description}
+        return {
+            "expense_id": self.expense_id,
+            "user_id": self.user_id,
+            "amount": str(self.amount),
+            "date": self.date,
+            "category_id": self.category_id,
+            "description": self.description,
+        }
 
     @staticmethod
-    def from_dict(d):
-        return Expense(d["expense_id"], d["user_id"], Decimal(d["amount"]),
-                       d["date"], d["category_id"], d["description"])
+    def from_dict(data):
+        return Expense(
+            data["expense_id"],
+            data["user_id"],
+            Decimal(data["amount"]),
+            data["date"],
+            data["category_id"],
+            data["description"],
+        )
 
 
 class BudgetCalculator:
-    """Calculates spending numbers for a budget and decides which alerts to raise."""
-
     def total_expenses(self, budget, expenses):
-        """Sum of all expenses that belong to this budget (same category + inside its dates)."""
-        return sum((e.amount for e in expenses if budget.matches(e)), Decimal("0.00"))
+        total = Decimal("0.00")
+        for exp in expenses:
+            if budget.matches(exp):
+                total = total + exp.amount
+        return total
 
     def remaining(self, budget, expenses):
         return budget.amount - self.total_expenses(budget, expenses)
 
     def exact_percent_used(self, budget, expenses):
-        """Exact percentage (e.g. 79.5). Alerts use THIS value, never the rounded one."""
         return self.total_expenses(budget, expenses) * 100 / budget.amount
 
     def percent_used(self, budget, expenses):
-        """Rounded percentage (79.5 -> 80). For display only."""
-        return int(self.exact_percent_used(budget, expenses).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        exact = self.exact_percent_used(budget, expenses)
+        return int(exact.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
     def evaluate_alerts(self, budget, expenses, now):
-        """Return the NEW alerts for this budget and update its status.
-
-        An alert is raised only when the status changes, so the same alert never repeats.
-        """
         if not budget.is_open():
             return []
 
         spent = self.total_expenses(budget, expenses)
-        reached_threshold = self.exact_percent_used(budget, expenses) >= budget.threshold_percent
-        exceeded = spent > budget.amount
+        over_threshold = self.exact_percent_used(budget, expenses) >= budget.threshold_percent
+        over_limit = spent > budget.amount
         old_status = budget.status
-        time_text = now.strftime(DT_FMT)
+        time_text = now.strftime(TIME_FORMAT)
 
         alerts = []
-        if reached_threshold and old_status == BudgetStatus.NORMAL:
-            alerts.append(ThresholdAlert(0, budget.user_id, time_text, budget.budget_id,
-                                         budget.name, spent, budget.amount - spent,
-                                         budget.threshold_percent))
-        if exceeded and old_status != BudgetStatus.OVERSPENT:
-            alerts.append(BudgetExceededAlert(0, budget.user_id, time_text, budget.budget_id,
-                                              budget.name, spent - budget.amount))
+        if over_threshold and old_status == BudgetStatus.NORMAL:
+            alerts.append(
+                ThresholdAlert(
+                    0,
+                    budget.user_id,
+                    time_text,
+                    budget.budget_id,
+                    budget.name,
+                    spent,
+                    budget.amount - spent,
+                    budget.threshold_percent,
+                )
+            )
+        if over_limit and old_status != BudgetStatus.OVERSPENT:
+            alerts.append(
+                BudgetExceededAlert(
+                    0,
+                    budget.user_id,
+                    time_text,
+                    budget.budget_id,
+                    budget.name,
+                    spent - budget.amount,
+                )
+            )
 
-        # Most serious state first.
-        if exceeded:
+        if over_limit:
             budget.status = BudgetStatus.OVERSPENT
-        elif reached_threshold:
+        elif over_threshold:
             budget.status = BudgetStatus.THRESHOLD_REACHED
         else:
             budget.status = BudgetStatus.NORMAL

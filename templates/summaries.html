@@ -17,7 +17,7 @@
         <div class="form-group"><label>End Date</label><input type="date" name="end_date" value="{{ end_date }}"></div>
         <div class="form-group"><label>Category</label>
             <select name="category">
-                {% if category_filter != 'all' and category_filter not in (categories|map(attribute='category_id')|map('string')|list) %}<option value="{{ category_filter }}" selected>Invalid category</option>{% endif %}
+                {% if invalid_category %}<option value="{{ category_filter }}" selected>Invalid category</option>{% endif %}
                 <option value="all" {% if category_filter == 'all' %}selected{% endif %}>All Categories</option>
                 {% for c in categories %}<option value="{{ c.category_id }}" {% if category_filter == (c.category_id|string) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
             </select>
@@ -69,12 +69,17 @@
 </div>
 {% endif %}
 <script>
-(function () {
-    const period = document.querySelector('[name="period"]');
-    const fields = document.querySelectorAll('[name="start_date"], [name="end_date"]');
-    function update() { fields.forEach(field => { field.disabled = period.value !== 'custom'; }); }
-    period.addEventListener('change', update);
-    update();
-})();
+var periodBox = document.querySelector('[name="period"]');
+var startBox = document.querySelector('[name="start_date"]');
+var endBox = document.querySelector('[name="end_date"]');
+
+function updateDateBoxes() {
+    var notCustom = periodBox.value !== "custom";
+    startBox.disabled = notCustom;
+    endBox.disabled = notCustom;
+}
+
+periodBox.addEventListener("change", updateDateBoxes);
+updateDateBoxes();
 </script>
 {% endblock %}

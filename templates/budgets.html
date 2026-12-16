@@ -43,7 +43,7 @@
                     <td>{{ b.amount|money }} {{ current_user.currency }}</td>
                     <td>{{ info.spent|money }} {{ current_user.currency }}</td>
                     <td>{{ info.remaining|money }} {{ current_user.currency }}{% if info.exceeded > 0 %}<br><span class="hint" style="color:#821b46;">Exceeded by {{ info.exceeded|money }}</span>{% endif %}</td>
-                    <td>{{ info.percent }}% (Alert {{ b.threshold_percent }}%)<div class="progress-box"><div class="progress-fill" style="width: {{ [info.percent, 100]|min }}%;"></div></div></td>
+                    <td>{{ info.percent }}% (Alert {{ b.threshold_percent }}%)<div class="progress-box"><div class="progress-fill" style="width: {% if info.percent > 100 %}100{% else %}{{ info.percent }}{% endif %}%;"></div></div></td>
                     <td><span class="badge {% if b.status == 'Overspent' %}badge-overspent{% elif b.status == 'Threshold reached' %}badge-threshold{% elif b.status == 'Closed' %}badge-closed{% else %}badge-normal{% endif %}">{{ b.status }}</span>{% if b.is_open() and b.start_date > today %}<br><span class="hint">Upcoming</span>{% endif %}</td>
                     <td class="actions">
                         {% if b.is_open() %}<a class="btn btn-blue btn-small" href="{{ url_for('finance.list_budgets', edit=b.budget_id) }}">Edit</a>{% endif %}
@@ -89,33 +89,56 @@
     </table></div>
 </div>
 <script>
-(function () {
-    const period = document.querySelector('[name="period_type"]');
-    const start = document.querySelector('[name="start_date"]');
-    const end = document.querySelector('[name="end_date"]');
-    let customEnd = period.value === 'Custom' ? end.value : '';
-    function update() {
-        end.disabled = period.value !== 'Custom';
-        if (!end.disabled) { end.value = customEnd; return; }
-        end.value = '';
-        if (!start.value) return;
-        const d = new Date(start.value + 'T00:00:00Z');
-        if (period.value === 'Weekly') d.setUTCDate(d.getUTCDate() + 6);
-        else {
-            const day = d.getUTCDate();
-            d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
-            const last = new Date(d.getTime());
-            last.setUTCMonth(last.getUTCMonth() + 1); last.setUTCDate(0);
-            d.setUTCDate(Math.min(day, last.getUTCDate()));
-            if (day <= last.getUTCDate()) d.setUTCDate(d.getUTCDate() - 1);
-        }
-        if (d.getUTCFullYear() <= 9999) end.value = d.toISOString().slice(0, 10);
+var periodBox = document.querySelector('[name="period_type"]');
+var startBox = document.querySelector('[name="start_date"]');
+var endBox = document.querySelector('[name="end_date"]');
+var savedCustomEnd = "";
+if (periodBox.value === "Custom") {
+    savedCustomEnd = endBox.value;
+}
+
+function updateEndDate() {
+    if (periodBox.value === "Custom") {
+        endBox.disabled = false;
+        endBox.value = savedCustomEnd;
+        return;
     }
-    end.addEventListener('input', () => { if (!end.disabled) customEnd = end.value; });
-    period.addEventListener('change', update);
-    start.addEventListener('change', update);
-    // Keep the persisted end date visible on initial edit (legacy saved budgets).
-    end.disabled = period.value !== 'Custom';
-})();
+    endBox.disabled = true;
+    endBox.value = "";
+    if (!startBox.value) {
+        return;
+    }
+    var d = new Date(startBox.value + "T00:00:00Z");
+    if (periodBox.value === "Weekly") {
+        d.setUTCDate(d.getUTCDate() + 6);
+    } else {
+        var day = d.getUTCDate();
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() + 1);
+        var last = new Date(d.getTime());
+        last.setUTCMonth(last.getUTCMonth() + 1);
+        last.setUTCDate(0);
+        if (day > last.getUTCDate()) {
+            d.setUTCDate(last.getUTCDate());
+        } else {
+            d.setUTCDate(day);
+            d.setUTCDate(d.getUTCDate() - 1);
+        }
+    }
+    if (d.getUTCFullYear() <= 9999) {
+        endBox.value = d.toISOString().slice(0, 10);
+    }
+}
+
+function saveCustomEnd() {
+    if (!endBox.disabled) {
+        savedCustomEnd = endBox.value;
+    }
+}
+
+endBox.addEventListener("input", saveCustomEnd);
+periodBox.addEventListener("change", updateEndDate);
+startBox.addEventListener("change", updateEndDate);
+endBox.disabled = periodBox.value !== "Custom";
 </script>
 {% endblock %}

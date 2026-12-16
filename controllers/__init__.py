@@ -1,14 +1,12 @@
-# Shared helper functions for the Controller layer (C in MVC).
-
 import calendar
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from flask import current_app, session
 
-from models.finance import BudgetCalculator, BudgetStatus
+from models.finance import BudgetCalculator, BudgetStatus, read_date
 from models.notification import BudgetExceededAlert, ThresholdAlert
 from models.planner import ReminderScheduler
-from models.user import is_valid_date
 
 
 def get_db():
@@ -16,7 +14,10 @@ def get_db():
 
 
 def get_now():
-    return current_app.config.get("TEST_NOW") or datetime.now()
+    test_clock = current_app.config.get("TEST_NOW")
+    if test_clock is not None:
+        return test_clock
+    return datetime.now()
 
 
 def today_str():
@@ -24,16 +25,23 @@ def today_str():
 
 
 def current_user():
-    sid = session.get("session_id")
-    if not sid:
+    session_id = session.get("session_id")
+    if not session_id:
         return None
-    s = get_db().find_session(sid)
-    return get_db().find_user_by_id(s.user_id) if s else None
+    user_session = get_db().find_session(session_id)
+    if user_session is None:
+        return None
+    return get_db().find_user_by_id(user_session.user_id)
 
 
 def to_int(text):
-    t = str(text).strip()
-    return int(t) if t.isdigit() else None
+    clean = str(text).strip()
+    if clean == "":
+        return None
+    for ch in clean:
+        if ch not in "0123456789":
+            return None
+    return int(clean)
 
 
 def run_system_clock(db, now):
@@ -42,7 +50,8 @@ def run_system_clock(db, now):
     today = now.strftime("%Y-%m-%d")
     for budget in db.budgets:
         budget.close_if_ended(today)
-    new_notes = ReminderScheduler().check_due_reminders(db.events, now)
+    scheduler = ReminderScheduler()
+    new_notes = scheduler.check_due_reminders(db.events, now)
     for note in new_notes:
         note.notification_id = db.next_id()
         db.notifications.append(note)
@@ -50,25 +59,30 @@ def run_system_clock(db, now):
     return new_notes
 
 
-def remove_budget_alerts(db, budget_id, cls):
-    db.notifications = [n for n in db.notifications
-                        if not (isinstance(n, cls) and n.budget_id == budget_id)]
+def remove_budget_alerts(db, budget_id, alert_type):
+    kept = []
+    for note in db.notifications:
+        if isinstance(note, alert_type) and note.budget_id == budget_id:
+            continue
+        kept.append(note)
+    db.notifications = kept
 
 
-def refresh_budgets(db, uid, now):
+def refresh_budgets(db, user_id, now):
     calc = BudgetCalculator()
-    expenses = db.user_items(db.expenses, uid)
+    expenses = db.user_items(db.expenses, user_id)
     created = []
-    for b in db.user_items(db.budgets, uid):
-        for alert in calc.evaluate_alerts(b, expenses, now):
+    for budget in db.user_items(db.budgets, user_id):
+        new_alerts = calc.evaluate_alerts(budget, expenses, now)
+        for alert in new_alerts:
             alert.notification_id = db.next_id()
             db.notifications.append(alert)
             created.append(alert)
-        if b.status == BudgetStatus.NORMAL:
-            remove_budget_alerts(db, b.budget_id, ThresholdAlert)
-            remove_budget_alerts(db, b.budget_id, BudgetExceededAlert)
-        elif b.status == BudgetStatus.THRESHOLD_REACHED:
-            remove_budget_alerts(db, b.budget_id, BudgetExceededAlert)
+        if budget.status == BudgetStatus.NORMAL:
+            remove_budget_alerts(db, budget.budget_id, ThresholdAlert)
+            remove_budget_alerts(db, budget.budget_id, BudgetExceededAlert)
+        elif budget.status == BudgetStatus.THRESHOLD_REACHED:
+            remove_budget_alerts(db, budget.budget_id, BudgetExceededAlert)
     db.save()
     return created
 
@@ -76,31 +90,37 @@ def refresh_budgets(db, uid, now):
 def budget_info(db, budget, expenses):
     calc = BudgetCalculator()
     spent = calc.total_expenses(budget, expenses)
+    over = spent - budget.amount
+    if over < Decimal("0.00"):
+        over = Decimal("0.00")
     return {
         "budget": budget,
         "category_name": db.category_name(budget.category_id),
         "spent": spent,
         "remaining": calc.remaining(budget, expenses),
         "percent": calc.percent_used(budget, expenses),
-        "exceeded": max(spent - budget.amount, 0),
+        "exceeded": over,
     }
 
 
 def period_dates(period, start_text, end_text, today):
     if period == "week":
-        mon = today - timedelta(days=today.weekday())
-        return mon.strftime("%Y-%m-%d"), (mon + timedelta(days=6)).strftime("%Y-%m-%d"), ""
+        monday = today - timedelta(days=today.weekday())
+        sunday = monday + timedelta(days=6)
+        return monday.strftime("%Y-%m-%d"), sunday.strftime("%Y-%m-%d"), ""
     if period == "month":
-        last = calendar.monthrange(today.year, today.month)[1]
-        return today.replace(day=1).strftime("%Y-%m-%d"), today.replace(day=last).strftime("%Y-%m-%d"), ""
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        first_date = today.replace(day=1).strftime("%Y-%m-%d")
+        last_date = today.replace(day=last_day).strftime("%Y-%m-%d")
+        return first_date, last_date, ""
     if period == "custom":
-        if (not is_valid_date(start_text) or not is_valid_date(end_text)
-                or datetime.strptime(start_text, "%Y-%m-%d").date().isoformat() != start_text
-                or datetime.strptime(end_text, "%Y-%m-%d").date().isoformat() != end_text):
+        start_val = read_date(start_text)
+        end_val = read_date(end_text)
+        if start_val is None or end_val is None:
             return "", "", "Enter both start date and end date."
         if end_text < start_text:
             return "", "", "End date cannot be before start date."
         return start_text, end_text, ""
-    if period == "all":  # Used by the Expenses page.
+    if period == "all":
         return "", "", ""
     return "", "", "Choose a valid period."
