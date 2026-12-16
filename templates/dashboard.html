@@ -1,17 +1,39 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="top-row">
-    <h1>Welcome, {{ current_user.full_name }}</h1>
+<div class="welcome-banner top-row">
+    <div>
+        <h1>Welcome, {{ current_user.full_name }}</h1>
+        <span class="sub-text">Your personal hub for upcoming schedules, active goals, and open budgets.</span>
+    </div>
     <div class="btn-row">
         <a class="btn btn-soft" href="{{ url_for('dashboard.dashboard') }}">Refresh Map</a>
-        <a class="btn btn-strong" href="{{ url_for('finance.list_expenses') }}">Quick Expense</a>
+        <a class="btn btn-strong" href="{{ url_for('finance.list_expenses') }}">+ Quick Expense</a>
+    </div>
+</div>
+
+<div class="stats-strip">
+    <div class="stat-box">
+        <div class="stat-num">{{ upcoming_appointments|length }}</div>
+        <div class="stat-label">📅 Upcoming Appointments (7 Days)</div>
+    </div>
+    <div class="stat-box stat-box-2">
+        <div class="stat-num">{{ pending_tasks|length }}</div>
+        <div class="stat-label">✅ Open Tasks</div>
+    </div>
+    <div class="stat-box stat-box-3">
+        <div class="stat-num">{{ active_goals|length }}</div>
+        <div class="stat-label">🎯 Active Goals</div>
+    </div>
+    <div class="stat-box stat-box-4">
+        <div class="stat-num">{{ notification_count }}</div>
+        <div class="stat-label">🔔 Unread Alerts</div>
     </div>
 </div>
 
 <div class="hub-map">
     <div class="hub-tile hub-tile-1">
         <div class="top-row">
-            <h2>1. Appointments (7 Days)</h2>
+            <h2>📅 1. Appointments (7 Days)</h2>
             <a class="btn btn-small" href="{{ url_for('planner.list_appointments') }}">Open</a>
         </div>
         {% for a in upcoming_appointments %}
@@ -26,7 +48,7 @@
 
     <div class="hub-tile hub-tile-2">
         <div class="top-row">
-            <h2>2. Events (7 Days)</h2>
+            <h2>🎉 2. Events (7 Days)</h2>
             <a class="btn btn-small" href="{{ url_for('planner.list_events') }}">Open</a>
         </div>
         {% for e in upcoming_events %}
@@ -41,7 +63,7 @@
 
     <div class="hub-tile hub-tile-3">
         <div class="top-row">
-            <h2>3. Open Tasks</h2>
+            <h2>✅ 3. Open Tasks</h2>
             <a class="btn btn-small" href="{{ url_for('planner.list_tasks') }}">Open</a>
         </div>
         {% for t in pending_tasks %}
@@ -65,7 +87,7 @@
 
     <div class="hub-tile hub-tile-4">
         <div class="top-row">
-            <h2>4. Active Goals</h2>
+            <h2>🎯 4. Active Goals</h2>
             <a class="btn btn-small" href="{{ url_for('planner.list_goals') }}">Open</a>
         </div>
         {% for g in active_goals %}
@@ -82,7 +104,7 @@
 
     <div class="hub-tile hub-tile-2">
         <div class="top-row">
-            <h2>5. Active Budgets</h2>
+            <h2>💰 5. Active Budgets</h2>
             <a class="btn btn-small" href="{{ url_for('finance.list_budgets') }}">Open</a>
         </div>
         {% if open_budgets %}
@@ -114,7 +136,7 @@
 
     <div class="hub-tile hub-tile-3">
         <div class="top-row">
-            <h2>6. Alerts &amp; Reports</h2>
+            <h2>🔔 6. Alerts &amp; Reports</h2>
             <a class="btn btn-small" href="{{ url_for('dashboard.list_notifications') }}">Alerts</a>
         </div>
         <div class="note-line">

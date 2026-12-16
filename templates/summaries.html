@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Summaries</h1>
+<h1>📊 Summaries</h1>
 
 <div class="box box-deep">
     {% if filter_error %}
@@ -49,7 +49,7 @@
 {% if not filter_error %}
 <div class="two-boxes">
     <div class="half-box box box-mid">
-        <h2>Goals Summary</h2>
+        <h2>🎯 Goals Summary</h2>
         <p>
             <strong>Active:</strong> <span class="tag tag-lilac">{{ active_count }}</span>
             &nbsp;
@@ -74,18 +74,29 @@
     </div>
 
     <div class="half-box box box-plum">
-        <h2>Expenses &amp; Budgets</h2>
+        <h2>💰 Expenses &amp; Budgets</h2>
         <p><strong>Total Expenses:</strong> {{ total_expenses|money }} {{ current_user.currency }}</p>
         {% if category_totals %}
             <table>
                 <tr>
                     <th>Category</th>
-                    <th>Spent</th>
+                    <th>Spent &amp; Share</th>
                 </tr>
                 {% for name, amt in category_totals.items() %}
+                    {% if total_expenses > 0 %}
+                        {% set share = ((amt * 100) / total_expenses)|int %}
+                    {% else %}
+                        {% set share = 0 %}
+                    {% endif %}
                     <tr>
-                        <td>{{ name }}</td>
-                        <td>{{ amt|money }} {{ current_user.currency }}</td>
+                        <td><strong>{{ name }}</strong></td>
+                        <td>
+                            {{ amt|money }} {{ current_user.currency }}
+                            <span class="sub-text">({{ share }}%)</span>
+                            <div class="bar-track">
+                                <div class="bar-normal" style="width: {{ share }}%;"></div>
+                            </div>
+                        </td>
                     </tr>
                 {% endfor %}
             </table>

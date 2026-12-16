@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block extra_head %}<meta http-equiv="refresh" content="60">{% endblock %}
 {% block content %}
-<h1>My Alerts</h1>
+<h1>🔔 My Alerts</h1>
 <div class="box box-plum">
     {% for n in notifications %}
         {% set k = n.get_kind() %}

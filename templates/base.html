@@ -9,24 +9,24 @@
 <body>
 <div class="top-bar">
     <div class="top-inner">
-        <a class="site-name" href="{{ url_for('dashboard.dashboard') }}">My Planner</a>
+        <a class="site-name" href="{{ url_for('dashboard.dashboard') }}">✨ My Planner</a>
         <div class="nav-pills">
             {% if current_user %}
-                <a href="{{ url_for('dashboard.dashboard') }}" {% if request.path == '/dashboard' %}class="active-pill"{% endif %}>Map Home</a>
-                <a href="{{ url_for('planner.list_appointments') }}" {% if '/appointments' in request.path %}class="active-pill"{% endif %}>Appointments</a>
-                <a href="{{ url_for('planner.list_tasks') }}" {% if '/tasks' in request.path %}class="active-pill"{% endif %}>Tasks</a>
-                <a href="{{ url_for('planner.list_goals') }}" {% if '/goals' in request.path %}class="active-pill"{% endif %}>Goals</a>
-                <a href="{{ url_for('planner.list_events') }}" {% if '/events' in request.path %}class="active-pill"{% endif %}>Events</a>
-                <a href="{{ url_for('finance.list_budgets') }}" {% if '/budgets' in request.path %}class="active-pill"{% endif %}>Budgets</a>
-                <a href="{{ url_for('finance.list_expenses') }}" {% if '/expenses' in request.path %}class="active-pill"{% endif %}>Expenses</a>
-                <a href="{{ url_for('dashboard.summaries') }}" {% if '/summaries' in request.path %}class="active-pill"{% endif %}>Summaries</a>
+                <a href="{{ url_for('dashboard.dashboard') }}" {% if request.path == '/dashboard' %}class="active-pill"{% endif %}>🏠 Map Home</a>
+                <a href="{{ url_for('planner.list_appointments') }}" {% if '/appointments' in request.path %}class="active-pill"{% endif %}>📅 Appointments</a>
+                <a href="{{ url_for('planner.list_tasks') }}" {% if '/tasks' in request.path %}class="active-pill"{% endif %}>✅ Tasks</a>
+                <a href="{{ url_for('planner.list_goals') }}" {% if '/goals' in request.path %}class="active-pill"{% endif %}>🎯 Goals</a>
+                <a href="{{ url_for('planner.list_events') }}" {% if '/events' in request.path %}class="active-pill"{% endif %}>🎉 Events</a>
+                <a href="{{ url_for('finance.list_budgets') }}" {% if '/budgets' in request.path %}class="active-pill"{% endif %}>💰 Budgets</a>
+                <a href="{{ url_for('finance.list_expenses') }}" {% if '/expenses' in request.path %}class="active-pill"{% endif %}>🧾 Expenses</a>
+                <a href="{{ url_for('dashboard.summaries') }}" {% if '/summaries' in request.path %}class="active-pill"{% endif %}>📊 Summaries</a>
                 <a href="{{ url_for('dashboard.list_notifications') }}" {% if '/notifications' in request.path %}class="active-pill"{% endif %}>
-                    Alerts
+                    🔔 Alerts
                     {% if unread_notifications_count > 0 %}
                         <span class="alert-count">{{ unread_notifications_count }}</span>
                     {% endif %}
                 </a>
-                <a href="{{ url_for('auth.profile') }}" {% if '/profile' in request.path %}class="active-pill"{% endif %}>Profile</a>
+                <a href="{{ url_for('auth.profile') }}" {% if '/profile' in request.path %}class="active-pill"{% endif %}>👤 Profile</a>
                 <a href="{{ url_for('auth.logout') }}">Log Out</a>
             {% else %}
                 <a href="{{ url_for('auth.login') }}" {% if '/login' in request.path %}class="active-pill"{% endif %}>Log In</a>
