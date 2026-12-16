@@ -9,18 +9,7 @@ from models.user import Session, User
 
 
 class StorageInterface(ABC):
-    @abstractmethod
-    def load(self):
-        pass
-
-    @abstractmethod
-    def save(self):
-        pass
-
-
-class Database(StorageInterface):
-    def __init__(self, file_path):
-        self.file_path = file_path
+    def __init__(self):
         self.last_id = 0
         self.users = []
         self.sessions = []
@@ -32,22 +21,81 @@ class Database(StorageInterface):
         self.budgets = []
         self.expenses = []
         self.notifications = []
-        self.load()
+
+    def ensure_default_categories(self):
         if len(self.categories) == 0:
-            for name in DEFAULT_CATEGORIES:
-                self.categories.append(Category(self.next_id(), None, name, True))
+            for title in DEFAULT_CATEGORIES:
+                self.categories.append(Category(self.next_id(), None, title, True))
             self.save()
 
     def next_id(self):
         self.last_id = self.last_id + 1
         return self.last_id
 
+    @abstractmethod
     def load(self):
-        if not os.path.exists(self.file_path):
-            return
-        with open(self.file_path, "r", encoding="utf-8") as file:
-            data = json.load(file)
+        pass
 
+    @abstractmethod
+    def save(self):
+        pass
+
+    def export_data(self):
+        user_rows = []
+        for item in self.users:
+            user_rows.append(item.to_dict())
+
+        session_rows = []
+        for item in self.sessions:
+            session_rows.append(item.to_dict())
+
+        appt_rows = []
+        for item in self.appointments:
+            appt_rows.append(item.to_dict())
+
+        task_rows = []
+        for item in self.tasks:
+            task_rows.append(item.to_dict())
+
+        goal_rows = []
+        for item in self.goals:
+            goal_rows.append(item.to_dict())
+
+        event_rows = []
+        for item in self.events:
+            event_rows.append(item.to_dict())
+
+        category_rows = []
+        for item in self.categories:
+            category_rows.append(item.to_dict())
+
+        budget_rows = []
+        for item in self.budgets:
+            budget_rows.append(item.to_dict())
+
+        expense_rows = []
+        for item in self.expenses:
+            expense_rows.append(item.to_dict())
+
+        note_rows = []
+        for item in self.notifications:
+            note_rows.append(item.to_dict())
+
+        return {
+            "last_id": self.last_id,
+            "users": user_rows,
+            "sessions": session_rows,
+            "appointments": appt_rows,
+            "tasks": task_rows,
+            "goals": goal_rows,
+            "events": event_rows,
+            "categories": category_rows,
+            "budgets": budget_rows,
+            "expenses": expense_rows,
+            "notifications": note_rows,
+        }
+
+    def import_data(self, data):
         self.last_id = data["last_id"]
         self.users = []
         for row in data["users"]:
@@ -88,67 +136,6 @@ class Database(StorageInterface):
         self.notifications = []
         for row in data["notifications"]:
             self.notifications.append(notification_from_dict(row))
-
-    def save(self):
-        folder = os.path.dirname(self.file_path)
-        if folder != "":
-            os.makedirs(folder, exist_ok=True)
-
-        user_list = []
-        for item in self.users:
-            user_list.append(item.to_dict())
-
-        session_list = []
-        for item in self.sessions:
-            session_list.append(item.to_dict())
-
-        appt_list = []
-        for item in self.appointments:
-            appt_list.append(item.to_dict())
-
-        task_list = []
-        for item in self.tasks:
-            task_list.append(item.to_dict())
-
-        goal_list = []
-        for item in self.goals:
-            goal_list.append(item.to_dict())
-
-        event_list = []
-        for item in self.events:
-            event_list.append(item.to_dict())
-
-        category_list = []
-        for item in self.categories:
-            category_list.append(item.to_dict())
-
-        budget_list = []
-        for item in self.budgets:
-            budget_list.append(item.to_dict())
-
-        expense_list = []
-        for item in self.expenses:
-            expense_list.append(item.to_dict())
-
-        note_list = []
-        for item in self.notifications:
-            note_list.append(item.to_dict())
-
-        data = {
-            "last_id": self.last_id,
-            "users": user_list,
-            "sessions": session_list,
-            "appointments": appt_list,
-            "tasks": task_list,
-            "goals": goal_list,
-            "events": event_list,
-            "categories": category_list,
-            "budgets": budget_list,
-            "expenses": expense_list,
-            "notifications": note_list,
-        }
-        with open(self.file_path, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=2)
 
     def find_user_by_email(self, email):
         clean_email = email.strip().lower()
@@ -222,3 +209,42 @@ class Database(StorageInterface):
             if note.user_id == user_id and not note.dismissed:
                 result.append(note)
         return result
+
+
+class Database(StorageInterface):
+    def __init__(self, file_path):
+        super().__init__()
+        self.file_path = file_path
+        self.load()
+        self.ensure_default_categories()
+
+    def load(self):
+        if not os.path.exists(self.file_path):
+            return
+        with open(self.file_path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+        self.import_data(data)
+
+    def save(self):
+        folder = os.path.dirname(self.file_path)
+        if folder != "":
+            os.makedirs(folder, exist_ok=True)
+        data = self.export_data()
+        with open(self.file_path, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=2)
+
+
+class MemoryDatabase(StorageInterface):
+    def __init__(self):
+        super().__init__()
+        self.snapshot = None
+        self.load()
+        self.ensure_default_categories()
+
+    def load(self):
+        if self.snapshot is None:
+            return
+        self.import_data(self.snapshot)
+
+    def save(self):
+        self.snapshot = self.export_data()

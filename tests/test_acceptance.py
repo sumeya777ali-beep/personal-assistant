@@ -5,17 +5,17 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from app import create_app
-from models.database import Database, StorageInterface
-from models.finance import Budget, BudgetCalculator, BudgetStatus, PeriodType, parse_amount, parse_threshold
+from models.budget import Budget, BudgetCalculator, BudgetStatus, PeriodType, parse_amount, parse_threshold
+from models.database import Database, MemoryDatabase, StorageInterface
 from models.notification import BudgetExceededAlert, EventReminderNotification, Notification, ThresholdAlert
-from models.planner import GoalStatus, PlannerItem, Priority, TaskStatus
+from models.planner_base import GoalStatus, PlannerItem, Priority, TaskStatus
 
 
 class AcceptanceTests(unittest.TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.db_file = os.path.join(self.temp_dir.name, "test_data.json")
+        self.db_file = os.path.join(self.temp_dir.name, "student_data.json")
         self.app = create_app(Database(self.db_file))
         self.app.config["TESTING"] = True
         self.start_time = datetime(2026, 12, 10, 10, 0, 0)
@@ -40,83 +40,87 @@ class AcceptanceTests(unittest.TestCase):
         }, follow_redirects=True)
 
     def test_register_and_login_lockout(self):
-        res = self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
+        res = self.register_user(self.client, "Nour Hassan", "nour.hassan@cu.edu.eg", "Nour2026Pass")
         self.assertIn(b"Account created successfully", res.data)
 
-        dup = self.register_user(self.client, "Sara Two", "SARA@example.com", "Passw0rdA")
+        dup = self.register_user(self.client, "Nour H", "NOUR.HASSAN@cu.edu.eg", "Nour2026Pass")
         self.assertIn(b"already registered", dup.data)
 
         with open(self.db_file, "r", encoding="utf-8") as file:
             saved_text = file.read()
-        self.assertNotIn("Passw0rdA", saved_text)
+        self.assertNotIn("Nour2026Pass", saved_text)
 
-        for i in range(5):
-            res = self.login_user(self.client, "sara@example.com", "Wrong123")
+        for step in range(5):
+            res = self.login_user(self.client, "nour.hassan@cu.edu.eg", "BadPass99")
         self.assertIn(b"15 minute(s)", res.data)
 
-        locked_res = self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        locked_res = self.login_user(self.client, "nour.hassan@cu.edu.eg", "Nour2026Pass")
         self.assertIn(b"Account locked", locked_res.data)
 
         self.app.config["TEST_NOW"] = self.start_time + timedelta(minutes=15)
-        ok_res = self.login_user(self.client, "sara@example.com", "Passw0rdA")
-        self.assertIn(b"Welcome, Sara Ali", ok_res.data)
+        ok_res = self.login_user(self.client, "nour.hassan@cu.edu.eg", "Nour2026Pass")
+        self.assertIn(b"Welcome, Nour Hassan", ok_res.data)
 
     def test_session_timeout_and_privacy(self):
-        self.register_user(self.client, "User A", "a@example.com", "Passw0rdA")
-        self.login_user(self.client, "a@example.com", "Passw0rdA")
-        self.client.post("/goals/save", data={"item_id": "0", "title": "Private Goal"})
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
+        self.client.post("/goals/save", data={"item_id": "0", "title": "Finish Graduation Project"})
         goal_id = self.app.config["DATABASE"].goals[0].item_id
 
-        client_b = self.app.test_client()
-        self.register_user(client_b, "User B", "b@example.com", "Passw0rdB")
-        self.login_user(client_b, "b@example.com", "Passw0rdB")
-        self.assertEqual(client_b.get("/goals?edit=" + str(goal_id)).status_code, 403)
-        self.assertEqual(client_b.post("/goals/" + str(goal_id) + "/delete").status_code, 403)
+        omar_client = self.app.test_client()
+        self.register_user(omar_client, "Omar Tarek", "omar@cu.edu.eg", "Omar2026Pass")
+        self.login_user(omar_client, "omar@cu.edu.eg", "Omar2026Pass")
+        self.assertEqual(omar_client.get("/goals?edit=" + str(goal_id)).status_code, 403)
+        self.assertEqual(omar_client.post("/goals/" + str(goal_id) + "/delete").status_code, 403)
 
         self.client.post("/change-password", data={
-            "current_password": "Passw0rdA",
-            "new_password": "NewPassw0rd1",
-            "confirmation": "NewPassw0rd1",
+            "current_password": "Nour2026Pass",
+            "new_password": "UpdatedNour99",
+            "confirmation": "UpdatedNour99",
         })
         self.assertEqual(self.client.get("/dashboard").status_code, 302)
 
-        self.login_user(self.client, "a@example.com", "NewPassw0rd1")
+        self.login_user(self.client, "nour@cu.edu.eg", "UpdatedNour99")
         self.app.config["TEST_NOW"] = self.start_time + timedelta(minutes=30)
         timeout_res = self.client.get("/dashboard", follow_redirects=True)
         self.assertIn(b"30 minutes", timeout_res.data)
 
     def test_appointment_conflict_and_save_anyway(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
 
         self.client.post("/appointments/save", data={
-            "item_id": "0", "title": "Lab", "date": "2026-12-12", "start_time": "10:00", "end_time": "11:00"
+            "item_id": "0", "title": "Networks Section", "date": "2026-12-12",
+            "start_time": "10:00", "end_time": "11:00"
         })
         self.client.post("/appointments/save", data={
-            "item_id": "0", "title": "Office Hours", "date": "2026-12-12", "start_time": "11:00", "end_time": "12:00"
+            "item_id": "0", "title": "SWE TA Discussion", "date": "2026-12-12",
+            "start_time": "11:00", "end_time": "12:00"
         })
         self.assertEqual(len(db.appointments), 2)
 
         conflict_res = self.client.post("/appointments/save", data={
-            "item_id": "0", "title": "Meeting", "date": "2026-12-12", "start_time": "10:30", "end_time": "11:30"
+            "item_id": "0", "title": "Team Sync", "date": "2026-12-12",
+            "start_time": "10:30", "end_time": "11:30"
         })
         self.assertIn(b"Scheduling Conflict Alert", conflict_res.data)
         self.assertEqual(len(db.appointments), 2)
 
         self.client.post("/appointments/save", data={
-            "item_id": "0", "title": "Meeting", "date": "2026-12-12",
+            "item_id": "0", "title": "Team Sync", "date": "2026-12-12",
             "start_time": "10:30", "end_time": "11:30", "save_anyway": "yes"
         })
         self.assertEqual(len(db.appointments), 3)
 
     def test_task_status_and_overdue(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
 
         self.client.post("/tasks/save", data={
-            "item_id": "0", "title": "Report", "due_date": "2026-12-10", "due_time": "10:10", "priority": Priority.HIGH
+            "item_id": "0", "title": "Submit Phase 3 Code", "due_date": "2026-12-10",
+            "due_time": "10:10", "priority": Priority.HIGH
         })
         task = db.tasks[0]
         self.assertEqual(task.get_status(), TaskStatus.TO_DO)
@@ -130,32 +134,35 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(task.get_status(), TaskStatus.OVERDUE)
 
     def test_budget_alerts_and_delete_expense(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
         food_id = str(db.categories[0].category_id)
 
         self.client.post("/budgets/save", data={
-            "budget_id": "0", "name": "Food", "amount": "1000.00",
+            "budget_id": "0", "name": "Campus Meals", "amount": "1000.00",
             "period_type": PeriodType.MONTHLY, "start_date": "2026-12-01",
             "category": food_id, "threshold": "80"
         })
         budget = db.budgets[0]
 
         self.client.post("/expenses/save", data={
-            "expense_id": "0", "amount": "795.00", "date": "2026-12-10", "category": food_id
+            "expense_id": "0", "amount": "795.00", "date": "2026-12-10",
+            "category": food_id, "description": "Month groceries"
         })
         self.assertEqual(BudgetCalculator().percent_used(budget, db.expenses), 80)
         self.assertEqual(len(db.notifications), 0)
 
         self.client.post("/expenses/save", data={
-            "expense_id": "0", "amount": "5.00", "date": "2026-12-10", "category": food_id
+            "expense_id": "0", "amount": "5.00", "date": "2026-12-10",
+            "category": food_id, "description": "Tea"
         })
         self.assertEqual(len(db.notifications), 1)
         self.assertIsInstance(db.notifications[0], ThresholdAlert)
 
         self.client.post("/expenses/save", data={
-            "expense_id": "0", "amount": "200.01", "date": "2026-12-10", "category": food_id
+            "expense_id": "0", "amount": "200.01", "date": "2026-12-10",
+            "category": food_id, "description": "Dinner with friends"
         })
         self.assertEqual(len(db.notifications), 2)
         self.assertIsInstance(db.notifications[1], BudgetExceededAlert)
@@ -166,18 +173,31 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(budget.status, BudgetStatus.NORMAL)
         self.assertEqual(len(db.notifications), 0)
 
-    def test_goals_reminders_and_oop(self):
+    def test_goals_reminders_and_dip_databases(self):
         db = self.app.config["DATABASE"]
         self.assertIsInstance(db, StorageInterface)
         with self.assertRaises(TypeError):
-            PlannerItem(1, 1, "Abstract")
+            StorageInterface()
+        with self.assertRaises(TypeError):
+            PlannerItem(1, 1, "Base")
         with self.assertRaises(TypeError):
             Notification(1, 1, "2026-12-10 10:00:00")
 
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        mem_store = MemoryDatabase()
+        self.assertIsInstance(mem_store, StorageInterface)
+        mem_app = create_app(mem_store)
+        mem_app.config["TESTING"] = True
+        mem_app.config["TEST_NOW"] = self.start_time
+        mem_client = mem_app.test_client()
+        self.register_user(mem_client, "Mariam Adel", "mariam@cu.edu.eg", "Mariam2026A")
+        self.login_user(mem_client, "mariam@cu.edu.eg", "Mariam2026A")
+        mem_client.post("/goals/save", data={"item_id": "0", "title": "Revise Ch7 SOLID"})
+        self.assertEqual(len(mem_store.goals), 1)
 
-        self.client.post("/goals/save", data={"item_id": "0", "title": "Learn Python"})
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
+
+        self.client.post("/goals/save", data={"item_id": "0", "title": "Save for New Laptop"})
         goal = db.goals[0]
         self.client.post("/goals/" + str(goal.item_id) + "/progress", data={"progress": "100"})
         self.assertEqual(goal.get_status(), GoalStatus.COMPLETED)
@@ -185,7 +205,7 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(goal.get_status(), GoalStatus.ACTIVE)
 
         self.client.post("/events/save", data={
-            "item_id": "0", "title": "Quiz", "event_date": "2026-12-10", "event_time": "10:05",
+            "item_id": "0", "title": "OS Lab Exam", "event_date": "2026-12-10", "event_time": "10:05",
             "event_type": "Personal", "reminders": ["1 day before", "At event time"]
         })
         self.assertEqual(len(db.events[0].reminders), 1)
@@ -220,29 +240,29 @@ class AcceptanceTests(unittest.TestCase):
             ("2026-12-29", PeriodType.WEEKLY, "2027-01-04"),
         ]
         for row in cases:
-            budget = Budget(1, 1, "Test", Decimal("100"), row[1], row[0])
+            budget = Budget(1, 1, "Metro Budget", Decimal("100"), row[1], row[0])
             self.assertEqual(budget.end_date, row[2])
             self.assertFalse(budget.validate())
 
-        self.assertTrue(Budget(1, 1, "Test", Decimal("-1"), PeriodType.WEEKLY, "2026-12-01").validate())
-        self.assertTrue(Budget(1, 1, "Test", Decimal("1"), PeriodType.WEEKLY, "9999-12-31").validate())
-        self.assertTrue(Budget(1, 1, "Test", Decimal("1"), PeriodType.CUSTOM, "2026-12-10", "2026-12-01").validate())
+        self.assertTrue(Budget(1, 1, "Metro", Decimal("-1"), PeriodType.WEEKLY, "2026-12-01").validate())
+        self.assertTrue(Budget(1, 1, "Metro", Decimal("1"), PeriodType.WEEKLY, "9999-12-31").validate())
+        self.assertTrue(Budget(1, 1, "Metro", Decimal("1"), PeriodType.CUSTOM, "2026-12-10", "2026-12-01").validate())
 
     def test_budget_edit_overlap_and_close(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
-        cat_id = str(db.categories[0].category_id)
+        cat_id = str(db.categories[1].category_id)
 
         form = {
-            "budget_id": "0", "name": "Food", "amount": "1000", "period_type": "Custom",
+            "budget_id": "0", "name": "Metro & Bus", "amount": "600", "period_type": "Custom",
             "start_date": "2026-12-01", "end_date": "2026-12-10", "category": cat_id, "threshold": "80"
         }
         self.assertEqual(self.client.post("/budgets/save", data=form).status_code, 302)
         budget_id = db.budgets[0].budget_id
 
         overlap_form = form.copy()
-        overlap_form["name"] = "Overlap"
+        overlap_form["name"] = "Extra Transport"
         res = self.client.post("/budgets/save", data=overlap_form)
         self.assertIn(b"Overlaps with budget", res.data)
         self.assertEqual(len(db.budgets), 1)
@@ -254,69 +274,69 @@ class AcceptanceTests(unittest.TestCase):
 
         edit_form = form.copy()
         edit_form["budget_id"] = str(budget_id)
-        edit_form["name"] = "Edited"
+        edit_form["name"] = "December Transport"
         self.assertEqual(self.client.post("/budgets/save", data=edit_form).status_code, 302)
-        self.assertEqual(db.budgets[0].name, "Edited")
+        self.assertEqual(db.budgets[0].name, "December Transport")
 
-        self.client.post("/expenses/save", data={"amount": "100", "date": "2026-12-10", "category": cat_id})
+        self.client.post("/expenses/save", data={"amount": "40", "date": "2026-12-10", "category": cat_id})
         self.app.config["TEST_NOW"] = self.start_time + timedelta(days=1)
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         self.client.get("/budgets")
         self.assertEqual(db.budgets[0].status, BudgetStatus.CLOSED)
 
         reopen_form = form.copy()
         reopen_form["budget_id"] = str(budget_id)
-        reopen_form["name"] = "Reopened"
+        reopen_form["name"] = "Try Edit Closed"
         self.client.post("/budgets/save", data=reopen_form)
-        self.assertEqual(db.budgets[0].name, "Edited")
+        self.assertEqual(db.budgets[0].name, "December Transport")
 
         self.client.post("/budgets/" + str(budget_id) + "/delete")
         self.assertEqual(len(db.budgets), 0)
         self.assertEqual(len(db.expenses), 1)
 
     def test_categories_and_user_privacy(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
         self.assertEqual(len(db.categories), 8)
 
-        self.client.post("/categories/add", data={"name": "Pets"})
+        self.client.post("/categories/add", data={"name": "Printing"})
         cat = db.categories[-1]
-        self.client.post("/categories/add", data={"name": " pets "})
+        self.client.post("/categories/add", data={"name": " printing "})
         self.assertEqual(len(db.categories), 9)
 
-        self.client.post("/categories/" + str(cat.category_id) + "/rename", data={"name": "Animals"})
-        self.assertEqual(cat.name, "Animals")
+        self.client.post("/categories/" + str(cat.category_id) + "/rename", data={"name": "Copy Center"})
+        self.assertEqual(cat.name, "Copy Center")
         first_default = str(db.categories[0].category_id)
         self.assertEqual(self.client.post("/categories/" + first_default + "/delete").status_code, 403)
         self.assertEqual(self.client.post("/categories/" + first_default + "/rename", data={"name": "New"}).status_code, 403)
 
         self.client.post("/budgets/save", data={
-            "name": "Pets budget", "amount": "100", "period_type": "Weekly",
+            "name": "Lecture Notes Budget", "amount": "150", "period_type": "Weekly",
             "start_date": "2026-12-10", "category": str(cat.category_id)
         })
         self.client.post("/categories/" + str(cat.category_id) + "/delete")
         self.assertIn(cat, db.categories)
 
-        client_b = self.app.test_client()
-        self.register_user(client_b, "User B", "b@example.com", "Passw0rdB")
-        self.login_user(client_b, "b@example.com", "Passw0rdB")
-        self.assertNotIn(b"Animals", client_b.get("/budgets").data)
-        self.assertEqual(client_b.post("/categories/" + str(cat.category_id) + "/delete").status_code, 403)
-        self.assertEqual(client_b.get("/budgets?edit=" + str(db.budgets[0].budget_id)).status_code, 403)
+        omar_client = self.app.test_client()
+        self.register_user(omar_client, "Omar Tarek", "omar@cu.edu.eg", "Omar2026Pass")
+        self.login_user(omar_client, "omar@cu.edu.eg", "Omar2026Pass")
+        self.assertNotIn(b"Copy Center", omar_client.get("/budgets").data)
+        self.assertEqual(omar_client.post("/categories/" + str(cat.category_id) + "/delete").status_code, 403)
+        self.assertEqual(omar_client.get("/budgets?edit=" + str(db.budgets[0].budget_id)).status_code, 403)
 
         self.client.post("/budgets/" + str(db.budgets[0].budget_id) + "/delete")
         self.client.post("/categories/" + str(cat.category_id) + "/delete")
         self.assertNotIn(cat, db.categories)
 
     def test_budget_edit_updates_alerts(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
         cat_id = str(db.categories[0].category_id)
 
         form = {
-            "name": "Food", "amount": "100", "period_type": "Monthly",
+            "name": "Koshary & Coffee", "amount": "100", "period_type": "Monthly",
             "start_date": "2026-12-01", "category": cat_id, "threshold": "80"
         }
         self.client.post("/budgets/save", data=form)
@@ -326,45 +346,45 @@ class AcceptanceTests(unittest.TestCase):
 
         edit_form = form.copy()
         edit_form["budget_id"] = str(db.budgets[0].budget_id)
-        edit_form["name"] = "Renamed"
+        edit_form["name"] = "Daily Snacks"
         edit_form["amount"] = "105"
         self.client.post("/budgets/save", data=edit_form)
 
         self.assertEqual(len(db.notifications), 1)
-        self.assertEqual(note.budget_name, "Renamed")
+        self.assertEqual(note.budget_name, "Daily Snacks")
         self.assertEqual(note.amount_remaining, Decimal("15"))
         self.assertTrue(note.dismissed)
 
     def test_dashboard_and_summaries(self):
-        self.register_user(self.client, "Sara Ali", "sara@example.com", "Passw0rdA")
-        self.login_user(self.client, "sara@example.com", "Passw0rdA")
+        self.register_user(self.client, "Nour Hassan", "nour@cu.edu.eg", "Nour2026Pass")
+        self.login_user(self.client, "nour@cu.edu.eg", "Nour2026Pass")
         db = self.app.config["DATABASE"]
         cat_id = str(db.categories[0].category_id)
 
         self.assertIn(b"Nothing to show.", self.client.get("/dashboard").data)
         for day in range(11, 17):
             self.client.post("/appointments/save", data={
-                "title": "Appointment " + str(day), "date": "2026-12-" + str(day),
+                "title": "Lecture " + str(day), "date": "2026-12-" + str(day),
                 "start_time": "10:00", "end_time": "11:00"
             })
             self.client.post("/events/save", data={
-                "title": "Event " + str(day), "event_date": "2026-12-" + str(day),
+                "title": "Study Group " + str(day), "event_date": "2026-12-" + str(day),
                 "event_time": "10:00", "event_type": "Personal"
             })
 
-        self.client.post("/tasks/save", data={"title": "Pending task", "due_date": "2026-12-18", "priority": Priority.MEDIUM})
-        self.client.post("/tasks/save", data={"title": "Finished task", "due_date": "2026-12-18", "priority": Priority.LOW})
+        self.client.post("/tasks/save", data={"title": "Solve Sheet 4", "due_date": "2026-12-18", "priority": Priority.MEDIUM})
+        self.client.post("/tasks/save", data={"title": "Solve Sheet 1", "due_date": "2026-12-18", "priority": Priority.LOW})
         self.client.post("/tasks/" + str(db.tasks[-1].item_id) + "/status", data={"status": TaskStatus.COMPLETED})
-        self.client.post("/goals/save", data={"title": "Active goal"})
-        self.client.post("/goals/save", data={"title": "Completed goal"})
+        self.client.post("/goals/save", data={"title": "Finish Course Slides"})
+        self.client.post("/goals/save", data={"title": "Install Flask"})
         self.client.post("/goals/" + str(db.goals[-1].item_id) + "/progress", data={"progress": "100"})
-        self.client.post("/budgets/save", data={"name": "Future budget", "amount": "100", "period_type": "Weekly", "start_date": "2026-12-20"})
+        self.client.post("/budgets/save", data={"name": "Next Week Allowance", "amount": "250", "period_type": "Weekly", "start_date": "2026-12-20"})
 
         page = self.client.get("/dashboard").data
-        expected_shown = [b"Appointment 11", b"Appointment 15", b"Event 11", b"Event 15", b"Active goal", b"Pending task"]
+        expected_shown = [b"Lecture 11", b"Lecture 15", b"Study Group 11", b"Study Group 15", b"Finish Course Slides", b"Solve Sheet 4"]
         for text in expected_shown:
             self.assertIn(text, page)
-        expected_hidden = [b"Appointment 16", b"Event 16", b"Completed goal", b"Finished task", b"Future budget", b'http-equiv="refresh"']
+        expected_hidden = [b"Lecture 16", b"Study Group 16", b"Install Flask", b"Solve Sheet 1", b"Next Week Allowance", b'http-equiv="refresh"']
         for text in expected_hidden:
             self.assertNotIn(text, page)
 
