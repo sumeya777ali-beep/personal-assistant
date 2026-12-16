@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block extra_head %}<meta http-equiv="refresh" content="60">{% endblock %}
 {% block content %}
-<h1>My Notifications</h1>
-<div class="box box-pink">
+<h1>My Alerts</h1>
+<div class="box box-plum">
     {% for n in notifications %}
         {% set k = n.get_kind() %}
-        <div class="msg {% if k == 'exceeded' %}msg-error{% elif k == 'threshold' %}msg-warning{% else %}msg-notification{% endif %} row-between">
+        <div class="msg {% if k == 'exceeded' %}msg-error{% elif k == 'threshold' %}msg-warning{% else %}msg-notification{% endif %} top-row">
             <div>
                 <strong>{{ n.build_message() }}</strong><br>
-                <span class="small-note">{{ n.created_at }}</span>
+                <span class="sub-text">{{ n.created_at }}</span>
             </div>
             <form class="inline-form" method="POST" action="{{ url_for('dashboard.dismiss_notification', notification_id=n.notification_id) }}">
-                <button type="submit" class="btn btn-gray btn-small">Dismiss</button>
+                <button type="submit" class="btn btn-soft btn-small">Dismiss</button>
             </form>
         </div>
     {% else %}
-        <p class="empty-note">No unread notifications.</p>
+        <p class="empty-msg">No unread alerts.</p>
     {% endfor %}
 </div>
 {% endblock %}

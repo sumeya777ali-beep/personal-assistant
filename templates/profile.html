@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>My Profile</h1>
-<div class="two-cols">
-    <div class="col box box-blue">
-        <h2>Account Info</h2>
+<div class="two-boxes">
+    <div class="half-box box box-mid">
+        <h2>Account Details</h2>
         {% if errors %}
             <div class="msg msg-error">
                 {% for e in errors %}
@@ -25,11 +25,11 @@
                 <input type="text" name="full_name" value="{% if errors %}{{ form.get('full_name', user.full_name) }}{% else %}{{ user.full_name }}{% endif %}">
             </div>
             <div class="field">
-                <label>Phone Number (optional)</label>
+                <label>Phone Number</label>
                 <input type="text" name="phone" value="{% if errors %}{{ form.get('phone', user.phone) }}{% else %}{{ user.phone }}{% endif %}">
             </div>
             <div class="field">
-                <label>Birth Date (optional)</label>
+                <label>Birth Date</label>
                 <input type="date" name="date_of_birth" value="{% if errors %}{{ form.get('date_of_birth', user.date_of_birth) }}{% else %}{{ user.date_of_birth }}{% endif %}">
             </div>
             <div class="field">
@@ -46,14 +46,14 @@
                 </select>
             </div>
             <div class="btn-row">
-                <button type="submit" class="btn btn-green">Save Changes</button>
-                <a class="btn btn-gray" href="{{ url_for('auth.profile') }}">Cancel</a>
+                <button type="submit" class="btn btn-strong">Save</button>
+                <a class="btn btn-soft" href="{{ url_for('auth.profile') }}">Cancel</a>
             </div>
         </form>
     </div>
 
-    <div class="col box box-purple">
-        <h2>Update Password</h2>
+    <div class="half-box box box-plum">
+        <h2>Change Password</h2>
         {% if pw_errors %}
             <div class="msg msg-error">
                 {% for e in pw_errors %}
@@ -74,7 +74,7 @@
                 <label>Repeat New Password</label>
                 <input type="password" name="confirmation">
             </div>
-            <button type="submit" class="btn btn-purple">Change Password</button>
+            <button type="submit" class="btn">Update Password</button>
         </form>
     </div>
 </div>

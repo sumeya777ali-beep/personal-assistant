@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block guest_content %}
-<div class="box box-blue">
+<div class="box box-mid">
     <h1>Log In</h1>
     {% if error %}
         <div class="msg msg-error">{{ error }}</div>
@@ -14,8 +14,8 @@
             <label>Password</label>
             <input type="password" name="password" required>
         </div>
-        <button type="submit" class="btn btn-blue">Log In</button>
+        <button type="submit" class="btn btn-strong">Log In</button>
     </form>
-    <p class="small-note">Don't have an account? <a href="{{ url_for('auth.register') }}">Register here</a></p>
+    <p class="sub-text">New user? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
 </div>
 {% endblock %}

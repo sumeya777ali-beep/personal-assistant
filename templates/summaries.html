@@ -2,11 +2,11 @@
 {% block content %}
 <h1>Summaries</h1>
 
-<div class="box box-purple">
+<div class="box box-deep">
     {% if filter_error %}
         <div class="msg msg-error">{{ filter_error }}</div>
     {% endif %}
-    <form method="GET" class="filters">
+    <form method="GET" class="filter-row">
         <div class="field">
             <label>Period</label>
             <select name="period">
@@ -38,46 +38,42 @@
                 {% endfor %}
             </select>
         </div>
-        <button type="submit" class="btn btn-purple">Apply</button>
-        <a class="btn btn-gray" href="{{ url_for('dashboard.summaries') }}">Reset</a>
+        <button type="submit" class="btn btn-strong">Apply</button>
+        <a class="btn btn-soft" href="{{ url_for('dashboard.summaries') }}">Reset</a>
     </form>
     {% if not filter_error %}
-        <p class="small-note" style="margin-bottom:0;">Dates: <strong>{{ display_start }}</strong> to <strong>{{ display_end }}</strong></p>
+        <p class="sub-text" style="margin-bottom: 0;">Dates: <strong>{{ display_start }}</strong> to <strong>{{ display_end }}</strong></p>
     {% endif %}
 </div>
 
 {% if not filter_error %}
-<div class="two-cols">
-    <div class="col box box-blue">
+<div class="two-boxes">
+    <div class="half-box box box-mid">
         <h2>Goals Summary</h2>
         <p>
-            <strong>Active:</strong> <span class="tag tag-blue">{{ active_count }}</span>
+            <strong>Active:</strong> <span class="tag tag-lilac">{{ active_count }}</span>
             &nbsp;
-            <strong>Completed:</strong> <span class="tag tag-green">{{ completed_count }}</span>
+            <strong>Completed:</strong> <span class="tag tag-done">{{ completed_count }}</span>
         </p>
         {% if matching_goals %}
-            <table>
-                <tr>
-                    <th>Goal</th>
-                    <th>Target Date</th>
-                    <th>Status</th>
-                    <th>Progress</th>
-                </tr>
+            <div class="card-grid">
                 {% for g in matching_goals %}
-                    <tr>
-                        <td>{{ g.title }}</td>
-                        <td>{% if g.target_date %}{{ g.target_date }}{% else %}None{% endif %}</td>
-                        <td>{{ g.get_status() }}</td>
-                        <td>{{ g.get_progress() }}%</td>
-                    </tr>
+                    <div class="item-card">
+                        <strong>{{ g.title }}</strong> ({{ g.get_status() }})<br>
+                        <span class="sub-text">Target: {% if g.target_date %}{{ g.target_date }}{% else %}None{% endif %}</span>
+                        <div class="bar-track">
+                            <div class="bar-normal" style="width: {{ g.get_progress() }}%;"></div>
+                        </div>
+                        <span class="sub-text">{{ g.get_progress() }}%</span>
+                    </div>
                 {% endfor %}
-            </table>
+            </div>
         {% else %}
-            <p class="empty-note">No goals in this period.</p>
+            <p class="empty-msg">No goals in this period.</p>
         {% endif %}
     </div>
 
-    <div class="col box box-green">
+    <div class="half-box box box-plum">
         <h2>Expenses &amp; Budgets</h2>
         <p><strong>Total Expenses:</strong> {{ total_expenses|money }} {{ current_user.currency }}</p>
         {% if category_totals %}
@@ -94,30 +90,27 @@
                 {% endfor %}
             </table>
         {% else %}
-            <p class="empty-note">No expenses in this period.</p>
+            <p class="empty-msg">No expenses in this period.</p>
         {% endif %}
 
-        <h2 style="margin-top:14px;">Budgets in This Period</h2>
+        <h2 style="margin-top: 14px;">Budgets in This Period</h2>
         {% if matching_budgets %}
-            <table>
-                <tr>
-                    <th>Budget</th>
-                    <th>Spent / Limit</th>
-                    <th>Left</th>
-                </tr>
-                {% for info in matching_budgets %}
-                    <tr>
-                        <td>
-                            {{ info.budget.name }} ({{ info.percent }}%)<br>
-                            <span class="small-note">{{ info.budget.start_date }} to {{ info.budget.end_date }} - {{ info.category_name }}</span>
-                        </td>
-                        <td>{{ info.spent|money }} / {{ info.budget.amount|money }}</td>
-                        <td>{{ info.remaining|money }} {{ current_user.currency }}</td>
-                    </tr>
-                {% endfor %}
-            </table>
+            {% for info in matching_budgets %}
+                <div class="note-line">
+                    <strong>{{ info.budget.name }}</strong> ({{ info.percent }}%)<br>
+                    <span class="sub-text">
+                        {{ info.budget.start_date }} to {{ info.budget.end_date }} - {{ info.category_name }}<br>
+                        Spent {{ info.spent|money }} / {{ info.budget.amount|money }}
+                        (Left {{ info.remaining|money }} {{ current_user.currency }})
+                    </span>
+                    <div class="bar-track">
+                        <div class="{% if info.budget.status == 'Overspent' %}bar-over{% elif info.budget.status == 'Threshold reached' %}bar-warn{% else %}bar-normal{% endif %}"
+                             style="width: {% if info.percent > 100 %}100{% else %}{{ info.percent }}{% endif %}%;"></div>
+                    </div>
+                </div>
+            {% endfor %}
         {% else %}
-            <p class="empty-note">No budgets in this period.</p>
+            <p class="empty-msg">No budgets in this period.</p>
         {% endif %}
     </div>
 </div>
