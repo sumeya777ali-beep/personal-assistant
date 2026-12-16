@@ -1,6 +1,6 @@
 import calendar
 from datetime import datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 
 from models.notification import BudgetExceededAlert, ThresholdAlert
 from models.user import TIME_FORMAT
@@ -16,6 +16,8 @@ def is_plain_digits(text):
 
 
 def parse_amount(text):
+    if text is None:
+        return None
     raw_text = str(text).strip()
     if "." in raw_text:
         pieces = raw_text.split(".")
@@ -29,13 +31,10 @@ def parse_amount(text):
         if not is_plain_digits(raw_text):
             return None
 
-    try:
-        money_val = Decimal(raw_text)
-        if money_val <= 0 or money_val != money_val.quantize(Decimal("0.01")):
-            return None
-        return money_val
-    except InvalidOperation:
+    money_val = Decimal(raw_text)
+    if money_val <= 0:
         return None
+    return money_val
 
 
 def parse_threshold(text):
@@ -53,10 +52,10 @@ def parse_threshold(text):
 def read_date(text):
     try:
         parsed = datetime.strptime(text, "%Y-%m-%d").date()
-        if parsed.isoformat() == text:
+        if str(parsed) == text:
             return parsed
         return None
-    except (TypeError, ValueError):
+    except Exception:
         return None
 
 
@@ -106,8 +105,8 @@ class Budget:
                             end_dt = start_dt.replace(year=next_year, month=next_month, day=max_day)
                         else:
                             end_dt = start_dt.replace(year=next_year, month=next_month) - timedelta(days=1)
-                    self.end_date = end_dt.isoformat()
-                except (OverflowError, ValueError):
+                    self.end_date = str(end_dt)
+                except Exception:
                     pass
 
     def validate(self):
@@ -133,7 +132,7 @@ class Budget:
             if start_dt is not None and end_dt is None:
                 msgs.append("Budget period exceeds the supported date range.")
 
-        if type(self.threshold_percent) is not int or self.threshold_percent < 1 or self.threshold_percent > 100:
+        if type(self.threshold_percent) != int or self.threshold_percent < 1 or self.threshold_percent > 100:
             msgs.append("Threshold must be between 1 and 100.")
         return msgs
 
@@ -196,6 +195,9 @@ class Budget:
 
 
 class BudgetCalculator:
+    def __init__(self):
+        self.decimal_places = 2
+
     def total_expenses(self, budget, expenses):
         spent_sum = Decimal("0.00")
         for item in expenses:
@@ -211,7 +213,7 @@ class BudgetCalculator:
 
     def percent_used(self, budget, expenses):
         exact_val = self.exact_percent_used(budget, expenses)
-        return int(exact_val.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        return int(exact_val + Decimal("0.5"))
 
     def evaluate_alerts(self, budget, expenses, now):
         if not budget.is_open():

@@ -29,7 +29,10 @@ def create_app(db_or_path=None):
     app.register_blueprint(planner_bp)
     app.register_blueprint(finance_bp)
     app.register_blueprint(dashboard_bp)
-    app.jinja_env.filters["money"] = format_money
+
+    @app.template_filter("money")
+    def money_filter(value):
+        return format_money(value)
 
     @app.before_request
     def check_clock_and_session():

@@ -50,6 +50,10 @@ class AcceptanceTests(unittest.TestCase):
             saved_text = file.read()
         self.assertNotIn("Nour2026Pass", saved_text)
 
+        self.register_user(self.client, "Salma Adel", "salma.adel@cu.edu.eg", "Nour2026Pass")
+        db = self.app.config["DATABASE"]
+        self.assertNotEqual(db.users[0].get_password_hash(), db.users[1].get_password_hash())
+
         for step in range(5):
             res = self.login_user(self.client, "nour.hassan@cu.edu.eg", "BadPass99")
         self.assertIn(b"15 minute(s)", res.data)

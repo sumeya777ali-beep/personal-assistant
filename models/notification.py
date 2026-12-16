@@ -37,9 +37,11 @@ class EventReminderNotification(Notification):
         super().__init__(notification_id, user_id, created_at, dismissed)
         self.event_title = event_title
         self.event_date_time = event_date_time
+        self.message = self.build_message()
 
     def build_message(self):
-        return "Reminder: '" + self.event_title + "' on " + self.event_date_time
+        self.message = "Reminder: '" + self.event_title + "' on " + self.event_date_time
+        return self.message
 
     def get_kind(self):
         return "reminder"
@@ -65,14 +67,16 @@ class ThresholdAlert(Notification):
         self.amount_spent = Decimal(amount_spent)
         self.amount_remaining = Decimal(amount_remaining)
         self.threshold_percent = threshold_percent
+        self.message = self.build_message()
 
     def build_message(self):
-        return (
+        self.message = (
             "Budget '" + self.budget_name + "' reached "
             + str(self.threshold_percent) + "% threshold: spent "
             + format_money(self.amount_spent) + ", remaining "
             + format_money(self.amount_remaining) + "."
         )
+        return self.message
 
     def get_kind(self):
         return "threshold"
@@ -99,9 +103,11 @@ class BudgetExceededAlert(Notification):
         self.budget_id = budget_id
         self.budget_name = budget_name
         self.amount_exceeded = Decimal(amount_exceeded)
+        self.message = self.build_message()
 
     def build_message(self):
-        return "Budget '" + self.budget_name + "' exceeded by " + format_money(self.amount_exceeded) + "."
+        self.message = "Budget '" + self.budget_name + "' exceeded by " + format_money(self.amount_exceeded) + "."
+        return self.message
 
     def get_kind(self):
         return "exceeded"

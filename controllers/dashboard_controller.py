@@ -52,7 +52,7 @@ def dashboard():
             goals.append(goal)
 
     expenses = db.user_items(db.expenses, user.user_id)
-    today = now.date().isoformat()
+    today = now.strftime("%Y-%m-%d")
     open_budgets = []
     for budget in db.user_items(db.budgets, user.user_id):
         if budget.is_open() and budget.start_date <= today <= budget.end_date:

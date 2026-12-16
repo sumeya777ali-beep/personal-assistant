@@ -1,6 +1,4 @@
 import hashlib
-import math
-import os
 import uuid
 from datetime import datetime, timedelta
 
@@ -67,8 +65,8 @@ def check_password_rules(password):
 
 
 def hash_password(password, salt):
-    hashed = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000)
-    return hashed.hex()
+    combined = salt + password
+    return hashlib.sha256(combined.encode("utf-8")).hexdigest()
 
 
 class User:
@@ -110,7 +108,7 @@ class User:
         if len(errors) == 0:
             self.full_name = full_name.strip()
             self.email = email.strip().lower()
-            self.__salt = os.urandom(16).hex()
+            self.__salt = uuid.uuid4().hex
             self.__password_hash = hash_password(password, self.__salt)
         return errors
 
@@ -134,7 +132,10 @@ class User:
             return 0
         end_time = datetime.strptime(self.__locked_until, TIME_FORMAT)
         seconds = (end_time - now).total_seconds()
-        return math.ceil(seconds / 60)
+        minutes = int(seconds // 60)
+        if seconds > minutes * 60:
+            minutes = minutes + 1
+        return minutes
 
     def record_failed_attempt(self):
         self.__failed_attempts = self.__failed_attempts + 1
@@ -185,7 +186,7 @@ class User:
             errors.append("Password confirmation does not match.")
 
         if len(errors) == 0:
-            self.__salt = os.urandom(16).hex()
+            self.__salt = uuid.uuid4().hex
             self.__password_hash = hash_password(new_password, self.__salt)
         return errors
 
