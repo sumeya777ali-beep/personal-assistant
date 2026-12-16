@@ -2,16 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Personal Assistant{% endblock %}</title>
+    <title>Personal Assistant</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-<nav class="navbar">
-    <a class="brand" href="{{ url_for('dashboard.dashboard') }}">Personal Assistant</a>
-    <div class="nav-links">
-        {% if current_user %}
+{% if current_user %}
+<div class="layout">
+    <div class="sidebar">
+        <a class="app-title" href="{{ url_for('dashboard.dashboard') }}">My Assistant</a>
+        <div class="user-label">User: {{ current_user.full_name }}</div>
+        <div class="menu">
             <a href="{{ url_for('dashboard.dashboard') }}">Dashboard</a>
             <a href="{{ url_for('planner.list_appointments') }}">Appointments</a>
             <a href="{{ url_for('planner.list_tasks') }}">Tasks</a>
@@ -21,21 +22,36 @@
             <a href="{{ url_for('finance.list_expenses') }}">Expenses</a>
             <a href="{{ url_for('dashboard.summaries') }}">Summaries</a>
             <a href="{{ url_for('dashboard.list_notifications') }}">
-                Notifications{% if unread_notifications_count > 0 %}<span class="nav-badge">{{ unread_notifications_count }}</span>{% endif %}
+                Notifications
+                {% if unread_notifications_count > 0 %}
+                <span class="count-pill">{{ unread_notifications_count }}</span>
+                {% endif %}
             </a>
-            <a href="{{ url_for('auth.profile') }}">Profile</a>
+            <a href="{{ url_for('auth.profile') }}">My Profile</a>
             <a href="{{ url_for('auth.logout') }}">Log Out</a>
-        {% else %}
-            <a href="{{ url_for('auth.login') }}">Log In</a>
-            <a href="{{ url_for('auth.register') }}">Register</a>
-        {% endif %}
+        </div>
     </div>
-</nav>
-<main class="{% block container_class %}container{% endblock %}">
+    <div class="content-area">
+        {% for category, text in get_flashed_messages(with_categories=true) %}
+            <div class="msg msg-{{ category }}">{{ text }}</div>
+        {% endfor %}
+        {% block content %}{% endblock %}
+    </div>
+</div>
+{% else %}
+<div class="top-guest-bar">
+    <a class="app-title" href="{{ url_for('auth.login') }}">My Assistant</a>
+    <div class="top-guest-links">
+        <a href="{{ url_for('auth.login') }}">Log In</a>
+        <a href="{{ url_for('auth.register') }}">Register</a>
+    </div>
+</div>
+<div class="auth-box">
     {% for category, text in get_flashed_messages(with_categories=true) %}
-        <div class="message message-{{ category }}">{{ text }}</div>
+        <div class="msg msg-{{ category }}">{{ text }}</div>
     {% endfor %}
-    {% block content %}{% endblock %}
-</main>
+    {% block guest_content %}{% endblock %}
+</div>
+{% endif %}
 </body>
 </html>

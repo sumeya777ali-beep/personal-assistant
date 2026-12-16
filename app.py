@@ -15,7 +15,7 @@ PUBLIC_PAGES = ["auth.login", "auth.register", "auth.logout", "static"]
 
 def create_app(db_or_path=None):
     app = Flask(__name__)
-    app.secret_key = "personal-assistant-student-project-key"
+    app.secret_key = "my_secret_123"
 
     if isinstance(db_or_path, StorageInterface):
         app.config["DATABASE"] = db_or_path
@@ -74,7 +74,7 @@ def create_app(db_or_path=None):
 
     @app.errorhandler(403)
     def access_denied(err):
-        return "<h1>403 - Access Denied</h1><p>You can only access your own data.</p>", 403
+        return "<h2>403 Forbidden</h2><p>You cannot open this item.</p>", 403
 
     return app
 

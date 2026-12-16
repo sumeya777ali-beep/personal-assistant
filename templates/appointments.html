@@ -1,68 +1,120 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Appointments</h1>
+<h1>My Appointments</h1>
 
-<div class="card card-blue">
-    <h2>{{ 'Edit Appointment' if appointment.item_id else 'Add Appointment' }}</h2>
-    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<div class="box box-blue">
+    <h2>{% if appointment.item_id %}Edit Appointment{% else %}New Appointment{% endif %}</h2>
+    {% if errors %}
+        <div class="msg msg-error">
+            {% for e in errors %}
+                <div>{{ e }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
     {% if conflicts %}
-        <div class="message message-warning">
-            <strong>Scheduling Conflict Alert!</strong> Overlaps with:
-            <ul>{% for c in conflicts %}<li>{{ c.describe() }}</li>{% endfor %}</ul>
+        <div class="msg msg-warning">
+            <strong>Scheduling Conflict Alert!</strong> Same time as:
+            <ul>
+                {% for c in conflicts %}
+                    <li>{{ c.describe() }}</li>
+                {% endfor %}
+            </ul>
         </div>
     {% endif %}
     <form method="POST" action="{{ url_for('planner.save_appointment') }}">
         <input type="hidden" name="item_id" value="{{ appointment.item_id }}">
-        <div class="grid-2">
-            <div class="form-group"><label>Title *</label><input type="text" name="title" value="{{ appointment.title }}"></div>
-            <div class="form-group"><label>Date *</label><input type="date" name="date" value="{{ appointment.date }}"></div>
-            <div class="form-group"><label>Start Time *</label><input type="time" name="start_time" value="{{ appointment.start_time }}"></div>
-            <div class="form-group"><label>End Time *</label><input type="time" name="end_time" value="{{ appointment.end_time }}"></div>
-            <div class="form-group"><label>Location (Optional)</label><input type="text" name="location" value="{{ appointment.location }}"></div>
-            <div class="form-group"><label>Notes (Optional)</label><input type="text" name="notes" value="{{ appointment.notes }}"></div>
+        <div class="two-cols">
+            <div class="col field">
+                <label>Title *</label>
+                <input type="text" name="title" value="{{ appointment.title }}" placeholder="Doctor visit">
+            </div>
+            <div class="col field">
+                <label>Date *</label>
+                <input type="date" name="date" value="{{ appointment.date }}">
+            </div>
         </div>
-        <div class="actions">
+        <div class="two-cols">
+            <div class="col field">
+                <label>Start Time *</label>
+                <input type="time" name="start_time" value="{{ appointment.start_time }}">
+            </div>
+            <div class="col field">
+                <label>End Time *</label>
+                <input type="time" name="end_time" value="{{ appointment.end_time }}">
+            </div>
+        </div>
+        <div class="two-cols">
+            <div class="col field">
+                <label>Place</label>
+                <input type="text" name="location" value="{{ appointment.location }}" placeholder="Room 204">
+            </div>
+            <div class="col field">
+                <label>Notes</label>
+                <input type="text" name="notes" value="{{ appointment.notes }}">
+            </div>
+        </div>
+        <div class="btn-row">
             {% if conflicts %}
                 <button type="submit" name="save_anyway" value="yes" class="btn btn-pink">Save Anyway</button>
                 <button type="submit" class="btn btn-blue">Check Again</button>
             {% else %}
-                <button type="submit" class="btn btn-green">Save Appointment</button>
+                <button type="submit" class="btn btn-green">Save</button>
             {% endif %}
-            {% if appointment.item_id %}<a class="btn btn-light" href="{{ url_for('planner.list_appointments') }}">Cancel</a>{% endif %}
+            {% if appointment.item_id %}
+                <a class="btn btn-gray" href="{{ url_for('planner.list_appointments') }}">Cancel</a>
+            {% endif %}
         </div>
     </form>
 </div>
 
-<div class="card card-blue">
-    <form method="GET" class="filter-bar" style="margin-bottom: 12px;">
-        <div class="form-group"><label>View</label>
+<div class="box box-blue">
+    <form method="GET" class="filters" style="margin-bottom: 12px;">
+        <div class="field">
+            <label>View</label>
             <select name="view">
-                <option value="list" {% if view == 'list' %}selected{% endif %}>List (All)</option>
-                <option value="day" {% if view == 'day' %}selected{% endif %}>Daily</option>
-                <option value="week" {% if view == 'week' %}selected{% endif %}>Weekly</option>
+                <option value="list" {% if view == 'list' %}selected{% endif %}>All List</option>
+                <option value="day" {% if view == 'day' %}selected{% endif %}>One Day</option>
+                <option value="week" {% if view == 'week' %}selected{% endif %}>One Week</option>
             </select>
         </div>
-        <div class="form-group"><label>Date</label><input type="date" name="date" value="{{ chosen_date }}"></div>
-        <button type="submit" class="btn btn-purple">Apply</button>
+        <div class="field">
+            <label>Date</label>
+            <input type="date" name="date" value="{{ chosen_date }}">
+        </div>
+        <button type="submit" class="btn btn-purple">Show</button>
     </form>
 
     {% if appointments %}
-        <div class="table-wrap"><table>
-            <tr><th>Date</th><th>Time</th><th>Title</th><th>Location</th><th>Notes</th><th>Actions</th></tr>
-            {% for a in appointments %}
+        <div class="table-box">
+            <table>
                 <tr>
-                    <td>{{ a.date }}</td><td>{{ a.start_time }}–{{ a.end_time }}</td>
-                    <td><strong>{{ a.title }}</strong></td><td>{{ a.location or '-' }}</td><td>{{ a.notes or '-' }}</td>
-                    <td class="actions">
-                        <a class="btn btn-purple btn-small" href="{{ url_for('planner.list_appointments', edit=a.item_id) }}">Edit</a>
-                        <form class="inline-form" method="POST" action="{{ url_for('planner.delete_appointment', item_id=a.item_id) }}"
-                              onsubmit="return confirm('Delete this appointment?');">
-                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
-                        </form>
-                    </td>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Title</th>
+                    <th>Place</th>
+                    <th>Notes</th>
+                    <th>Actions</th>
                 </tr>
-            {% endfor %}
-        </table></div>
-    {% else %}<p class="empty-text">No appointments found.</p>{% endif %}
+                {% for a in appointments %}
+                    <tr>
+                        <td>{{ a.date }}</td>
+                        <td>{{ a.start_time }} - {{ a.end_time }}</td>
+                        <td><strong>{{ a.title }}</strong></td>
+                        <td>{% if a.location %}{{ a.location }}{% else %}-{% endif %}</td>
+                        <td>{% if a.notes %}{{ a.notes }}{% else %}-{% endif %}</td>
+                        <td class="btn-row">
+                            <a class="btn btn-purple btn-small" href="{{ url_for('planner.list_appointments', edit=a.item_id) }}">Edit</a>
+                            <form class="inline-form" method="POST" action="{{ url_for('planner.delete_appointment', item_id=a.item_id) }}"
+                                  onsubmit="return confirm('Are you sure you want to delete this appointment?');">
+                                <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-note">No appointments yet.</p>
+    {% endif %}
 </div>
 {% endblock %}

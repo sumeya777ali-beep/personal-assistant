@@ -1,75 +1,127 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-header">
+<div class="row-between">
     <h1>Welcome, {{ current_user.full_name }}</h1>
-    <div class="actions">
-        <a class="btn btn-light" href="{{ url_for('dashboard.dashboard') }}">Refresh Dashboard</a>
-        <a class="btn btn-green" href="{{ url_for('finance.list_expenses') }}">+ Record Expense</a>
-        <a class="btn btn-blue" href="{{ url_for('planner.list_appointments') }}">+ Appointment</a>
-        <a class="btn btn-purple" href="{{ url_for('planner.list_tasks') }}">+ Task</a>
-        <a class="btn btn-pink" href="{{ url_for('planner.list_goals') }}">+ Goal</a>
+    <div class="btn-row">
+        <a class="btn btn-gray" href="{{ url_for('dashboard.dashboard') }}">Refresh</a>
+        <a class="btn btn-green" href="{{ url_for('finance.list_expenses') }}">Add Expense</a>
+        <a class="btn btn-blue" href="{{ url_for('planner.list_appointments') }}">Add Appointment</a>
+        <a class="btn btn-purple" href="{{ url_for('planner.list_tasks') }}">Add Task</a>
+        <a class="btn btn-pink" href="{{ url_for('planner.list_goals') }}">Add Goal</a>
     </div>
 </div>
 
-<div class="card card-pink page-header">
-    <div><strong>Notifications:</strong> <span class="badge badge-overdue">{{ notification_count }}</span> undismissed</div>
-    <a class="btn btn-pink btn-small" href="{{ url_for('dashboard.list_notifications') }}">Open Notifications</a>
+<div class="box box-pink row-between">
+    <div><strong>Unread Notifications:</strong> <span class="tag tag-pink">{{ notification_count }}</span></div>
+    <a class="btn btn-pink btn-small" href="{{ url_for('dashboard.list_notifications') }}">View Notifications</a>
 </div>
 
-<div class="grid-2">
-    <div class="card card-blue">
-        <div class="page-header"><h2>Upcoming Appointments (7 Days)</h2><a class="btn btn-blue btn-small" href="{{ url_for('planner.list_appointments') }}">View All</a></div>
+<div class="two-cols">
+    <div class="col box box-blue">
+        <div class="row-between">
+            <h2>Next 7 Days Appointments</h2>
+            <a class="btn btn-blue btn-small" href="{{ url_for('planner.list_appointments') }}">See All</a>
+        </div>
         {% for a in upcoming_appointments %}
-            <div class="list-item"><strong>{{ a.title }}</strong> — {{ a.date }} ({{ a.start_time }}–{{ a.end_time }})</div>
-        {% else %}<p class="empty-text">Nothing to show.</p>{% endfor %}
+            <div class="item-row"><strong>{{ a.title }}</strong> - {{ a.date }} ({{ a.start_time }} to {{ a.end_time }})</div>
+        {% else %}
+            <p class="empty-note">Nothing to show.</p>
+        {% endfor %}
     </div>
 
-    <div class="card card-purple">
-        <div class="page-header"><h2>Upcoming Events (7 Days)</h2><a class="btn btn-purple btn-small" href="{{ url_for('planner.list_events') }}">View All</a></div>
+    <div class="col box box-purple">
+        <div class="row-between">
+            <h2>Next 7 Days Events</h2>
+            <a class="btn btn-purple btn-small" href="{{ url_for('planner.list_events') }}">See All</a>
+        </div>
         {% for e in upcoming_events %}
-            <div class="list-item"><strong>{{ e.title }}</strong> <span class="badge badge-inprogress">{{ e.event_type }}</span> — {{ e.event_date }} {{ e.event_time }}</div>
-        {% else %}<p class="empty-text">Nothing to show.</p>{% endfor %}
+            <div class="item-row"><strong>{{ e.title }}</strong> <span class="tag tag-purple">{{ e.event_type }}</span> - {{ e.event_date }} {{ e.event_time }}</div>
+        {% else %}
+            <p class="empty-note">Nothing to show.</p>
+        {% endfor %}
     </div>
+</div>
 
-    <div class="card card-pink">
-        <div class="page-header"><h2>Pending Tasks</h2><a class="btn btn-pink btn-small" href="{{ url_for('planner.list_tasks') }}">View All</a></div>
+<div class="two-cols">
+    <div class="col box box-pink">
+        <div class="row-between">
+            <h2>My Open Tasks</h2>
+            <a class="btn btn-pink btn-small" href="{{ url_for('planner.list_tasks') }}">See All</a>
+        </div>
         {% for t in pending_tasks %}
             {% set st = t.get_status() %}
-            <div class="list-item {% if st == 'Overdue' %}list-item-overdue{% endif %}">
+            <div class="item-row {% if st == 'Overdue' %}item-row-overdue{% endif %}">
                 <strong>{{ t.title }}</strong>
-                <span class="badge {% if st == 'Overdue' %}badge-overdue{% elif st == 'In Progress' %}badge-inprogress{% else %}badge-todo{% endif %}">{{ st }}</span>
-                — Due {{ t.due_date }} {{ t.due_time }} ({{ t.priority }})
+                {% if st == 'Overdue' %}
+                    <span class="tag tag-pink">{{ st }}</span>
+                {% elif st == 'In Progress' %}
+                    <span class="tag tag-purple">{{ st }}</span>
+                {% else %}
+                    <span class="tag tag-blue">{{ st }}</span>
+                {% endif %}
+                - Due {{ t.due_date }} {{ t.due_time }} ({{ t.priority }})
             </div>
-        {% else %}<p class="empty-text">Nothing to show.</p>{% endfor %}
+        {% else %}
+            <p class="empty-note">Nothing to show.</p>
+        {% endfor %}
     </div>
 
-    <div class="card card-green">
-        <div class="page-header"><h2>Active Goals</h2><a class="btn btn-green btn-small" href="{{ url_for('planner.list_goals') }}">View All</a></div>
+    <div class="col box box-green">
+        <div class="row-between">
+            <h2>My Active Goals</h2>
+            <a class="btn btn-green btn-small" href="{{ url_for('planner.list_goals') }}">See All</a>
+        </div>
         {% for g in active_goals %}
-            <div class="list-item">
+            <div class="item-row">
                 <strong>{{ g.title }}</strong> ({{ g.get_progress() }}%)
-                <div class="progress-box"><div class="progress-fill" style="width: {{ g.get_progress() }}%;"></div></div>
+                <div class="bar-bg"><div class="bar-fill" style="width: {{ g.get_progress() }}%;"></div></div>
             </div>
-        {% else %}<p class="empty-text">Nothing to show.</p>{% endfor %}
+        {% else %}
+            <p class="empty-note">Nothing to show.</p>
+        {% endfor %}
     </div>
 </div>
 
-<div class="card card-green">
-    <div class="page-header"><h2>Current Open Budgets</h2><a class="btn btn-green btn-small" href="{{ url_for('finance.list_budgets') }}">Manage Budgets</a></div>
+<div class="box box-green">
+    <div class="row-between">
+        <h2>Active Budgets</h2>
+        <a class="btn btn-green btn-small" href="{{ url_for('finance.list_budgets') }}">Go to Budgets</a>
+    </div>
     {% if open_budgets %}
-        <div class="table-wrap"><table>
-            <tr><th>Name</th><th>Category</th><th>Amount</th><th>Spent</th><th>Remaining</th><th>Used</th><th>Status</th></tr>
-            {% for info in open_budgets %}
+        <div class="table-box">
+            <table>
                 <tr>
-                    <td><strong>{{ info.budget.name }}</strong></td><td>{{ info.category_name }}</td>
-                    <td>{{ info.budget.amount|money }} {{ current_user.currency }}</td>
-                    <td>{{ info.spent|money }} {{ current_user.currency }}</td>
-                    <td>{{ info.remaining|money }} {{ current_user.currency }}</td>
-                    <td>{{ info.percent }}%</td>
-                    <td><span class="badge {% if info.budget.status == 'Overspent' %}badge-overspent{% elif info.budget.status == 'Threshold reached' %}badge-threshold{% else %}badge-normal{% endif %}">{{ info.budget.status }}</span></td>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Limit</th>
+                    <th>Spent</th>
+                    <th>Left</th>
+                    <th>Used</th>
+                    <th>Status</th>
                 </tr>
-            {% endfor %}
-        </table></div>
-    {% else %}<p class="empty-text">Nothing to show.</p>{% endif %}
+                {% for info in open_budgets %}
+                    <tr>
+                        <td><strong>{{ info.budget.name }}</strong></td>
+                        <td>{{ info.category_name }}</td>
+                        <td>{{ info.budget.amount|money }} {{ current_user.currency }}</td>
+                        <td>{{ info.spent|money }} {{ current_user.currency }}</td>
+                        <td>{{ info.remaining|money }} {{ current_user.currency }}</td>
+                        <td>{{ info.percent }}%</td>
+                        <td>
+                            {% if info.budget.status == 'Overspent' %}
+                                <span class="tag tag-pink">{{ info.budget.status }}</span>
+                            {% elif info.budget.status == 'Threshold reached' %}
+                                <span class="tag tag-yellow">{{ info.budget.status }}</span>
+                            {% else %}
+                                <span class="tag tag-green">{{ info.budget.status }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-note">Nothing to show.</p>
+    {% endif %}
 </div>
 {% endblock %}

@@ -5,7 +5,7 @@ from decimal import Decimal
 def format_money(amount):
     if amount is None:
         return ""
-    return "{:,.2f}".format(Decimal(amount))
+    return "{:.2f}".format(Decimal(amount))
 
 
 class Notification(ABC):

@@ -1,83 +1,149 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Events</h1>
+<h1>My Events</h1>
 
-<div class="card card-purple">
-    <h2>{{ 'Edit Event' if event.item_id else 'Create Event' }}</h2>
-    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
-    <form method="POST" action="{{ url_for('planner.save_event') }}">
-        <input type="hidden" name="item_id" value="{{ event.item_id }}">
-        <div class="grid-2">
-            <div class="form-group"><label>Title *</label><input type="text" name="title" value="{{ event.title }}"></div>
-            <div class="form-group"><label>Type</label>
-                <select name="event_type">{% for et in event_types %}<option value="{{ et }}" {% if et == event.event_type %}selected{% endif %}>{{ et }}</option>{% endfor %}</select>
-            </div>
-            <div class="form-group"><label>Date *</label><input type="date" name="event_date" value="{{ event.event_date }}"></div>
-            <div class="form-group"><label>Time *</label><input type="time" name="event_time" value="{{ event.event_time }}"></div>
-        </div>
-        <div class="form-group"><label>Description (Optional)</label><input type="text" name="description" value="{{ event.description }}"></div>
-        <div class="form-group">
-            <label>Reminders (Optional)</label>
-            {% for off in offsets %}
-                <label class="checkbox-row"><input type="checkbox" name="reminders" value="{{ off }}" {% if off in selected_reminders %}checked{% endif %}> {{ off }}</label>
+<div class="box box-purple">
+    <h2>{% if event.item_id %}Edit Event{% else %}New Event{% endif %}</h2>
+    {% if errors %}
+        <div class="msg msg-error">
+            {% for e in errors %}
+                <div>{{ e }}</div>
             {% endfor %}
         </div>
-        <div class="actions">
-            <button type="submit" class="btn btn-purple">Save Event</button>
-            {% if event.item_id %}<a class="btn btn-light" href="{{ url_for('planner.list_events') }}">Cancel</a>{% endif %}
+    {% endif %}
+    <form method="POST" action="{{ url_for('planner.save_event') }}">
+        <input type="hidden" name="item_id" value="{{ event.item_id }}">
+        <div class="two-cols">
+            <div class="col field">
+                <label>Title *</label>
+                <input type="text" name="title" value="{{ event.title }}" placeholder="Family dinner">
+            </div>
+            <div class="col field">
+                <label>Type</label>
+                <select name="event_type">
+                    {% for et in event_types %}
+                        <option value="{{ et }}" {% if et == event.event_type %}selected{% endif %}>{{ et }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="two-cols">
+            <div class="col field">
+                <label>Date *</label>
+                <input type="date" name="event_date" value="{{ event.event_date }}">
+            </div>
+            <div class="col field">
+                <label>Time *</label>
+                <input type="time" name="event_time" value="{{ event.event_time }}">
+            </div>
+        </div>
+        <div class="field">
+            <label>Details</label>
+            <input type="text" name="description" value="{{ event.description }}">
+        </div>
+        <div class="field">
+            <label>Reminders</label>
+            {% for off in offsets %}
+                <label class="check-label">
+                    <input type="checkbox" name="reminders" value="{{ off }}" {% if off in selected_reminders %}checked{% endif %}>
+                    {{ off }}
+                </label>
+            {% endfor %}
+        </div>
+        <div class="btn-row">
+            <button type="submit" class="btn btn-purple">Save</button>
+            {% if event.item_id %}
+                <a class="btn btn-gray" href="{{ url_for('planner.list_events') }}">Cancel</a>
+            {% endif %}
         </div>
     </form>
 </div>
 
-<div class="card card-purple">
-    <h2>Upcoming Events</h2>
+<div class="box box-purple">
+    <h2>Coming Events</h2>
     {% if upcoming %}
-        <div class="table-wrap"><table>
-            <tr><th>Date &amp; Time</th><th>Title</th><th>Type</th><th>Reminders</th><th>Actions</th></tr>
-            {% for e in upcoming %}
+        <div class="table-box">
+            <table>
                 <tr>
-                    <td>{{ e.event_date }} {{ e.event_time }}</td>
-                    <td>
-                        <details>
-                            <summary><strong>{{ e.title }}</strong></summary>
-                            <div class="hint">Description: {{ e.description or 'None' }}<br>
-                                {% for r in e.reminders %}Reminder "{{ r.offset }}" at {{ r.fire_at }}{% if r.sent %} (sent){% endif %}<br>{% else %}No reminders<br>{% endfor %}</div>
-                        </details>
-                    </td>
-                    <td><span class="badge badge-inprogress">{{ e.event_type }}</span></td>
-                    <td>{% for r in e.reminders %}<span class="badge badge-todo">{{ r.offset }}</span> {% else %}None{% endfor %}</td>
-                    <td class="actions">
-                        <a class="btn btn-blue btn-small" href="{{ url_for('planner.list_events', edit=e.item_id) }}">Edit</a>
-                        <form class="inline-form" method="POST" action="{{ url_for('planner.delete_event', item_id=e.item_id) }}"
-                              onsubmit="return confirm('Delete this event and its reminders?');">
-                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
-                        </form>
-                    </td>
+                    <th>Date &amp; Time</th>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Reminders</th>
+                    <th>Actions</th>
                 </tr>
-            {% endfor %}
-        </table></div>
-    {% else %}<p class="empty-text">No upcoming events.</p>{% endif %}
+                {% for e in upcoming %}
+                    <tr>
+                        <td>{{ e.event_date }} {{ e.event_time }}</td>
+                        <td>
+                            <details>
+                                <summary><strong>{{ e.title }}</strong></summary>
+                                <div class="small-note">
+                                    Details: {% if e.description %}{{ e.description }}{% else %}None{% endif %}<br>
+                                    {% for r in e.reminders %}
+                                        {{ r.offset }} ({{ r.fire_at }}){% if r.sent %} - sent{% endif %}<br>
+                                    {% else %}
+                                        No reminders<br>
+                                    {% endfor %}
+                                </div>
+                            </details>
+                        </td>
+                        <td><span class="tag tag-purple">{{ e.event_type }}</span></td>
+                        <td>
+                            {% for r in e.reminders %}
+                                <span class="tag tag-blue">{{ r.offset }}</span>
+                            {% else %}
+                                None
+                            {% endfor %}
+                        </td>
+                        <td class="btn-row">
+                            <a class="btn btn-blue btn-small" href="{{ url_for('planner.list_events', edit=e.item_id) }}">Edit</a>
+                            <form class="inline-form" method="POST" action="{{ url_for('planner.delete_event', item_id=e.item_id) }}"
+                                  onsubmit="return confirm('Are you sure you want to delete this event?');">
+                                <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-note">No coming events.</p>
+    {% endif %}
 </div>
 
-<div class="card card-blue">
-    <h2>Past Events</h2>
+<div class="box box-blue">
+    <h2>Old Events</h2>
     {% if past %}
-        <div class="table-wrap"><table>
-            <tr><th>Date &amp; Time</th><th>Title</th><th>Type</th><th>Actions</th></tr>
-            {% for e in past %}
+        <div class="table-box">
+            <table>
                 <tr>
-                    <td>{{ e.event_date }} {{ e.event_time }}</td>
-                    <td><details><summary>{{ e.title }}</summary><div class="hint">Description: {{ e.description or 'None' }}</div></details></td>
-                    <td><span class="badge badge-closed">{{ e.event_type }}</span></td>
-                    <td>
-                        <form class="inline-form" method="POST" action="{{ url_for('planner.delete_event', item_id=e.item_id) }}"
-                              onsubmit="return confirm('Delete this past event?');">
-                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
-                        </form>
-                    </td>
+                    <th>Date &amp; Time</th>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Actions</th>
                 </tr>
-            {% endfor %}
-        </table></div>
-    {% else %}<p class="empty-text">No past events.</p>{% endif %}
+                {% for e in past %}
+                    <tr>
+                        <td>{{ e.event_date }} {{ e.event_time }}</td>
+                        <td>
+                            <details>
+                                <summary>{{ e.title }}</summary>
+                                <div class="small-note">Details: {% if e.description %}{{ e.description }}{% else %}None{% endif %}</div>
+                            </details>
+                        </td>
+                        <td><span class="tag tag-gray">{{ e.event_type }}</span></td>
+                        <td>
+                            <form class="inline-form" method="POST" action="{{ url_for('planner.delete_event', item_id=e.item_id) }}"
+                                  onsubmit="return confirm('Are you sure you want to delete this event?');">
+                                <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-note">No old events.</p>
+    {% endif %}
 </div>
 {% endblock %}

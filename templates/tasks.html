@@ -1,77 +1,158 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Tasks</h1>
+<h1>My Tasks</h1>
 
-<div class="card card-purple">
-    <h2>{{ 'Edit Task' if task.item_id else 'Create Task' }}</h2>
-    {% if errors %}<div class="message message-error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<div class="box box-purple">
+    <h2>{% if task.item_id %}Edit Task{% else %}New Task{% endif %}</h2>
+    {% if errors %}
+        <div class="msg msg-error">
+            {% for e in errors %}
+                <div>{{ e }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
     {% if conflicts %}
-        <div class="message message-warning">
-            <strong>Scheduling Conflict Alert!</strong> Conflicts with:
-            <ul>{% for c in conflicts %}<li>{{ c.describe() }}</li>{% endfor %}</ul>
+        <div class="msg msg-warning">
+            <strong>Scheduling Conflict Alert!</strong> Same time as:
+            <ul>
+                {% for c in conflicts %}
+                    <li>{{ c.describe() }}</li>
+                {% endfor %}
+            </ul>
         </div>
     {% endif %}
     <form method="POST" action="{{ url_for('planner.save_task') }}">
         <input type="hidden" name="item_id" value="{{ task.item_id }}">
-        <div class="grid-2">
-            <div class="form-group"><label>Title *</label><input type="text" name="title" value="{{ task.title }}"></div>
-            <div class="form-group"><label>Priority *</label>
-                <select name="priority">{% for p in priorities %}<option value="{{ p }}" {% if p == task.priority %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+        <div class="two-cols">
+            <div class="col field">
+                <label>Title *</label>
+                <input type="text" name="title" value="{{ task.title }}" placeholder="Study chapter 3">
             </div>
-            <div class="form-group"><label>Due Date *</label><input type="date" name="due_date" value="{{ task.due_date }}"></div>
-            <div class="form-group"><label>Due Time (Optional)</label><input type="time" name="due_time" value="{{ task.due_time }}"></div>
+            <div class="col field">
+                <label>Priority *</label>
+                <select name="priority">
+                    {% for p in priorities %}
+                        <option value="{{ p }}" {% if p == task.priority %}selected{% endif %}>{{ p }}</option>
+                    {% endfor %}
+                </select>
+            </div>
         </div>
-        <div class="form-group"><label>Description (Optional)</label><input type="text" name="description" value="{{ task.description }}"></div>
-        <div class="actions">
+        <div class="two-cols">
+            <div class="col field">
+                <label>Due Date *</label>
+                <input type="date" name="due_date" value="{{ task.due_date }}">
+            </div>
+            <div class="col field">
+                <label>Due Time</label>
+                <input type="time" name="due_time" value="{{ task.due_time }}">
+            </div>
+        </div>
+        <div class="field">
+            <label>Details</label>
+            <input type="text" name="description" value="{{ task.description }}">
+        </div>
+        <div class="btn-row">
             {% if conflicts %}
                 <button type="submit" name="save_anyway" value="yes" class="btn btn-pink">Save Anyway</button>
                 <button type="submit" class="btn btn-purple">Check Again</button>
             {% else %}
-                <button type="submit" class="btn btn-green">Save Task</button>
+                <button type="submit" class="btn btn-green">Save</button>
             {% endif %}
-            {% if task.item_id %}<a class="btn btn-light" href="{{ url_for('planner.list_tasks') }}">Cancel</a>{% endif %}
+            {% if task.item_id %}
+                <a class="btn btn-gray" href="{{ url_for('planner.list_tasks') }}">Cancel</a>
+            {% endif %}
         </div>
     </form>
 </div>
 
-<div class="card card-purple">
-    <form method="GET" class="filter-bar" style="margin-bottom: 12px;">
-        <div class="form-group"><label>Status</label>
-            <select name="status"><option value="">All</option>{% for s in statuses %}<option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+<div class="box box-purple">
+    <form method="GET" class="filters" style="margin-bottom: 12px;">
+        <div class="field">
+            <label>Status</label>
+            <select name="status">
+                <option value="">All</option>
+                {% for s in statuses %}
+                    <option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
         </div>
-        <div class="form-group"><label>Priority</label>
-            <select name="priority"><option value="">All</option>{% for p in priorities %}<option value="{{ p }}" {% if p == priority_filter %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+        <div class="field">
+            <label>Priority</label>
+            <select name="priority">
+                <option value="">All</option>
+                {% for p in priorities %}
+                    <option value="{{ p }}" {% if p == priority_filter %}selected{% endif %}>{{ p }}</option>
+                {% endfor %}
+            </select>
         </div>
         <button type="submit" class="btn btn-purple">Filter</button>
-        <a class="btn btn-light" href="{{ url_for('planner.list_tasks') }}">Reset</a>
+        <a class="btn btn-gray" href="{{ url_for('planner.list_tasks') }}">Reset</a>
     </form>
 
     {% if tasks %}
-        <div class="table-wrap"><table>
-            <tr><th>Title</th><th>Due</th><th>Priority</th><th>Status</th><th>Update Status</th><th>Actions</th></tr>
-            {% for t in tasks %}
-                {% set st = t.get_status() %}
-                <tr class="{% if st == 'Overdue' %}row-overdue{% endif %}">
-                    <td><strong>{{ t.title }}</strong>{% if t.description %}<br><span class="hint">{{ t.description }}</span>{% endif %}</td>
-                    <td>{{ t.due_date }} {{ t.due_time }}</td>
-                    <td><span class="badge {% if t.priority == 'High' %}badge-high{% elif t.priority == 'Medium' %}badge-medium{% else %}badge-low{% endif %}">{{ t.priority }}</span></td>
-                    <td><span class="badge {% if st == 'To Do' %}badge-todo{% elif st == 'In Progress' %}badge-inprogress{% elif st == 'Completed' %}badge-completed{% else %}badge-overdue{% endif %}">{{ st }}</span></td>
-                    <td>
-                        <form class="actions" method="POST" action="{{ url_for('planner.change_task_status', item_id=t.item_id) }}">
-                            <select name="status" style="width:auto;padding:4px;">{% for s in user_statuses %}<option value="{{ s }}" {% if s == st %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
-                            <button type="submit" class="btn btn-green btn-small">Set</button>
-                        </form>
-                    </td>
-                    <td class="actions">
-                        <a class="btn btn-blue btn-small" href="{{ url_for('planner.list_tasks', edit=t.item_id) }}">Edit</a>
-                        <form class="inline-form" method="POST" action="{{ url_for('planner.delete_task', item_id=t.item_id) }}"
-                              onsubmit="return confirm('Delete this task?');">
-                            <button type="submit" class="btn btn-pink btn-small">Delete</button>
-                        </form>
-                    </td>
+        <div class="table-box">
+            <table>
+                <tr>
+                    <th>Task</th>
+                    <th>Due Date</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Change Status</th>
+                    <th>Actions</th>
                 </tr>
-            {% endfor %}
-        </table></div>
-    {% else %}<p class="empty-text">No tasks found.</p>{% endif %}
+                {% for t in tasks %}
+                    {% set st = t.get_status() %}
+                    <tr class="{% if st == 'Overdue' %}overdue-row{% endif %}">
+                        <td>
+                            <strong>{{ t.title }}</strong>
+                            {% if t.description %}
+                                <br><span class="small-note">{{ t.description }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ t.due_date }} {{ t.due_time }}</td>
+                        <td>
+                            {% if t.priority == 'High' %}
+                                <span class="tag tag-pink">{{ t.priority }}</span>
+                            {% elif t.priority == 'Medium' %}
+                                <span class="tag tag-yellow">{{ t.priority }}</span>
+                            {% else %}
+                                <span class="tag tag-green">{{ t.priority }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if st == 'To Do' %}
+                                <span class="tag tag-blue">{{ st }}</span>
+                            {% elif st == 'In Progress' %}
+                                <span class="tag tag-purple">{{ st }}</span>
+                            {% elif st == 'Completed' %}
+                                <span class="tag tag-green">{{ st }}</span>
+                            {% else %}
+                                <span class="tag tag-pink">{{ st }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form class="btn-row" method="POST" action="{{ url_for('planner.change_task_status', item_id=t.item_id) }}">
+                                <select name="status" style="width:auto;padding:4px;">
+                                    {% for s in user_statuses %}
+                                        <option value="{{ s }}" {% if s == st %}selected{% endif %}>{{ s }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-green btn-small">Set</button>
+                            </form>
+                        </td>
+                        <td class="btn-row">
+                            <a class="btn btn-blue btn-small" href="{{ url_for('planner.list_tasks', edit=t.item_id) }}">Edit</a>
+                            <form class="inline-form" method="POST" action="{{ url_for('planner.delete_task', item_id=t.item_id) }}"
+                                  onsubmit="return confirm('Are you sure you want to delete this task?');">
+                                <button type="submit" class="btn btn-pink btn-small">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-note">No tasks yet.</p>
+    {% endif %}
 </div>
 {% endblock %}
