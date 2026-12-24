@@ -1,0 +1,1259 @@
+@startuml 1 Use Case Diagram
+title Use Case Diagram - Personal Assistant Application
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+skinparam ArrowFontSize 11
+
+actor Guest
+actor "Registered User" as RU
+actor Student
+actor "Teaching Assistant" as TA
+actor "Faculty Member" as FM
+actor "System Clock\n(secondary actor)" as CLK
+
+Student --|> RU
+TA --|> RU
+FM --|> RU
+
+rectangle "Personal Assistant Application" {
+
+  usecase "UC1\nRegister Account" as UC1
+  usecase "UC2\nLog In" as UC2
+  usecase "UC3\nLog Out / End Session" as UC3
+  usecase "UC4\nView and Edit Profile" as UC4
+  usecase "UC5\nChange Password" as UC5
+
+  usecase "UC6\nManage Appointments" as UC6
+  usecase "UC7\nCheck Scheduling Conflicts" as UC7
+  usecase "UC8\nManage Tasks" as UC8
+
+  usecase "UC9\nManage Goals" as UC9
+  usecase "UC10\nUpdate Goal Progress" as UC10
+
+  usecase "UC11\nManage Events" as UC11
+  usecase "UC12\nManage Event Reminders" as UC12
+
+  usecase "UC13\nManage Budgets" as UC13
+  usecase "UC14\nManage Categories" as UC14
+  usecase "UC15\nManage Expenses" as UC15
+  usecase "UC16\nCalculate Budget Status" as UC16
+  usecase "UC17\nReceive Budget Alerts" as UC17
+
+  usecase "UC18\nView Dashboard" as UC18
+  usecase "UC19\nView Filtered Summaries" as UC19
+  usecase "UC20\nManage Notifications" as UC20
+}
+
+Guest -- UC1
+Guest -- UC2
+
+RU -- UC3
+RU -- UC4
+RU -- UC5
+RU -- UC6
+RU -- UC8
+RU -- UC9
+RU -- UC11
+RU -- UC13
+RU -- UC14
+RU -- UC15
+RU -- UC17
+RU -- UC18
+RU -- UC19
+RU -- UC20
+
+UC6 <.. UC7 : <<extend>>\n[add or edit]
+UC8 <.. UC7 : <<extend>>\n[add or edit]
+UC13 ..> UC16 : <<include>>
+UC15 ..> UC16 : <<include>>
+
+UC9 <.. UC10 : <<extend>>
+UC11 <.. UC12 : <<extend>>
+UC17 ..> UC16 : <<extend>>\n[threshold reached or exceeded]
+UC20 .> UC18 : <<extend>>
+
+UC3 -- CLK
+UC8 -- CLK
+UC12 -- CLK
+UC16 -- CLK
+legend bottom
+  All use cases after login require an authenticated session (C6, FR1.9).
+endlegend
+@enduml
+
+@startuml 2 Class Diagram
+title Class Diagram - Personal Assistant Application
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+enum Priority {
+  HIGH
+  MEDIUM
+  LOW
+}
+enum TaskStatus {
+  TO_DO
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+}
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+}
+enum EventType {
+  PERSONAL
+  SOCIAL
+}
+enum PeriodType {
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+enum BudgetStatus {
+  NORMAL
+  THRESHOLD_REACHED
+  OVERSPENT
+  CLOSED
+}
+enum ReminderOffset {
+  AT_EVENT_TIME
+  ONE_HOUR_BEFORE
+  ONE_DAY_BEFORE
+}
+
+class User {
+  -userId: int
+  -fullName: String
+  -email: String
+  -passwordHash: String
+  -salt: String
+  -phone: String
+  -dateOfBirth: Date
+  -currency: String
+  -failedAttempts: int
+  -lockedUntil: DateTime
+  +register(fullName: String, email: String, password: String, confirmation: String): boolean
+  +verifyPassword(password: String): boolean
+  +isLocked(now: DateTime): boolean
+  +remainingLockMinutes(now: DateTime): int
+  +recordFailedAttempt(): void
+  +lock(now: DateTime): void
+  +resetFailedAttempts(): void
+  +updateProfile(name: String, phone: String, dob: Date, currency: String): boolean
+  +changePassword(current: String, newPassword: String, confirmation: String): boolean
+}
+
+class Session {
+  -sessionId: String
+  -startedAt: DateTime
+  -lastActivityAt: DateTime
+  +{static} start(user: User): Session
+  +touch(now: DateTime): void
+  +isExpired(now: DateTime): boolean
+  +end(): void
+}
+
+abstract class PlannerItem {
+  #itemId: int
+  #title: String
+  #description: String
+  +validate(): boolean
+  +belongsTo(user: User): boolean
+}
+
+class Appointment {
+  -date: Date
+  -startTime: Time
+  -endTime: Time
+  -location: String
+  -notes: String
+  +overlapsWith(other: Appointment): boolean
+  +validate(): boolean
+}
+
+class Task {
+  -dueDate: Date
+  -dueTime: Time
+  -priority: Priority
+  -status: TaskStatus
+  +changeStatus(newStatus: TaskStatus): void
+  +markOverdueIfPast(now: DateTime): void
+  +hasDueTime(): boolean
+}
+
+class Goal {
+  -targetDate: Date
+  -progress: int
+  -status: GoalStatus
+  +updateProgress(value: int): boolean
+}
+
+class Event {
+  -dateTime: DateTime
+  -type: EventType
+  +addReminder(offset: ReminderOffset): boolean
+  +recalculateReminders(): void
+  +isPast(now: DateTime): boolean
+}
+
+class Reminder {
+  -reminderId: int
+  -offset: ReminderOffset
+  -fireAt: DateTime
+  -sent: boolean
+  +computeFireAt(eventTime: DateTime): DateTime
+  +isDue(now: DateTime): boolean
+  +markSent(): void
+}
+
+class Category {
+  -categoryId: int
+  -userId: int
+  -name: String
+  -isDefault: boolean
+  +rename(newName: String): boolean
+  +hasExpenses(expenses: List<Expense>): boolean
+}
+
+class Budget {
+  -budgetId: int
+  -userId: int
+  -categoryId: int (optional)
+  -name: String
+  -amount: Decimal
+  -periodType: PeriodType
+  -startDate: Date
+  -endDate: Date
+  -thresholdPercent: int
+  -status: BudgetStatus
+  +validate(): List<String>
+  +overlaps(other: Budget): boolean
+  +matches(expense: Expense): boolean
+  +isOpen(): boolean
+  +close(): void
+  +closeIfEnded(today: Date): void
+}
+
+class Expense {
+  -expenseId: int
+  -amount: Decimal
+  -date: Date
+  -description: String
+  +validate(today: Date): boolean
+}
+
+abstract class Notification {
+  #notificationId: int
+  #message: String
+  #createdAt: DateTime
+  #dismissed: boolean
+  +dismiss(): void
+  +{abstract} buildMessage(): String
+}
+
+class EventReminderNotification {
+  -eventTitle: String
+  -eventDateTime: DateTime
+  +buildMessage(): String
+}
+
+class ThresholdAlert {
+  -amountSpent: Decimal
+  -amountRemaining: Decimal
+  -thresholdPercent: int
+  +buildMessage(): String
+}
+
+class BudgetExceededAlert {
+  -amountExceeded: Decimal
+  +buildMessage(): String
+}
+
+class ConflictChecker {
+  -backToBackIsConflict: boolean = false
+  +findAppointmentConflicts(candidate: Appointment, existing: List<Appointment>): List<Appointment>
+  +findTaskConflicts(task: Task, appointments: List<Appointment>, tasks: List<Task>): List<PlannerItem>
+}
+
+class ReminderScheduler {
+  -checkIntervalMinutes: int = 1
+  +checkDueReminders(now: DateTime): void
+}
+
+class BudgetCalculator {
+  -decimalPlaces: int = 2
+  +totalExpenses(budget: Budget, expenses: List<Expense>): Decimal
+  +remaining(budget: Budget, expenses: List<Expense>): Decimal
+  +percentUsed(budget: Budget, expenses: List<Expense>): int
+  +exactPercentUsed(budget: Budget, expenses: List<Expense>): Decimal
+  +evaluateAlerts(budget: Budget, expenses: List<Expense>): List<Notification>
+}
+
+PlannerItem <|-- Appointment
+PlannerItem <|-- Task
+PlannerItem <|-- Goal
+PlannerItem <|-- Event
+Notification <|-- EventReminderNotification
+Notification <|-- ThresholdAlert
+Notification <|-- BudgetExceededAlert
+
+User "1" *-- "0..*" PlannerItem : owns
+User "1" *-- "0..*" Budget : owns
+User "1" *-- "0..*" Expense : owns
+User "0..1" -- "0..*" Category : defines (custom)
+User "1" *-- "0..*" Notification : receives
+User "1" -- "0..*" Session : opens
+Event "1" *-- "0..3" Reminder : has
+Expense "*" -- "1" Category : classified as
+Budget "*" -- "0..1" Category : limits (none = all)
+Budget "*" -- "*" Expense : matched by
+ThresholdAlert "*" -- "1" Budget : about
+BudgetExceededAlert "*" -- "1" Budget : about
+EventReminderNotification "*" -- "1" Reminder : raised by
+ConflictChecker --> Appointment : checks
+ConflictChecker --> Task : checks
+BudgetCalculator --> Budget : calculates
+BudgetCalculator --> Expense : sums
+ReminderScheduler --> Reminder : checks
+ReminderScheduler ..> EventReminderNotification : <<create>>
+BudgetCalculator ..> ThresholdAlert : <<create>>
+BudgetCalculator ..> BudgetExceededAlert : <<create>>
+
+Task --> Priority
+Task --> TaskStatus
+Goal --> GoalStatus
+Event --> EventType
+Budget --> PeriodType
+Budget --> BudgetStatus
+Reminder --> ReminderOffset
+@enduml
+
+@startuml 3 Sequence Diagram Log In
+title Sequence Diagram 1 - Log In (UC2)
+skinparam shadowing false
+actor "Guest" as G
+participant ":LoginView" as V
+participant ":AuthController" as C
+participant ":User" as U
+participant ":Session" as S
+database ":Database" as DB
+
+G -> V : enter email and password
+V -> C : login(email, password)
+C -> DB : findUserByEmail(email)
+DB --> C : user or none
+alt user not found
+  C --> V : error "Invalid email or password"
+  V --> G : show error
+else user found
+  C -> U : isLocked(now)
+  U --> C : locked?
+  alt account is locked
+    C -> U : remainingLockMinutes(now)
+    U --> C : minutes
+    C --> V : remaining lock time
+    V --> G : show remaining lock time
+  else account is not locked
+    C -> U : verifyPassword(password)
+    U --> C : valid?
+    alt password invalid
+      C -> U : recordFailedAttempt()
+      alt failedAttempts >= 5
+        C -> U : lock(now)
+        C -> DB : save(user)
+        C --> V : remaining lock time (15 minutes)
+        V --> G : show remaining lock time
+      else failedAttempts < 5 (below the limit)
+        C -> DB : save(user)
+        C --> V : error "Invalid email or password"
+        V --> G : show error
+      end
+    else password valid
+      C -> U : resetFailedAttempts()
+      create S
+      C -> S : <<create>> start(user)
+      C -> DB : save(user, session)
+      C --> V : redirect to dashboard
+      V --> G : display dashboard
+    end
+  end
+end
+@enduml
+
+@startuml 4 Sequence Diagram Add Appointment
+title Sequence Diagram 2 - Add Appointment with Conflict Alert (UC6, UC7)
+skinparam shadowing false
+actor "Registered User" as U
+participant ":AppointmentView" as V
+participant ":AppointmentController" as C
+participant ":Appointment" as A
+participant ":ConflictChecker" as CC
+database ":Database" as DB
+
+U -> V : enter title, date, start time, end time, location, notes
+V -> C : addAppointment(details)
+C -> A : <<create>> Appointment(details)
+C -> A : validate()
+A --> C : valid?
+alt missing field, or end time before or equal to start time
+  C --> V : error message
+  V --> U : show error, keep entered values
+else details valid
+  C -> DB : findAppointments(userId, date)
+  DB --> C : existing appointments
+  C -> CC : findAppointmentConflicts(candidate, existing)
+  loop for each existing appointment
+    CC -> A : overlapsWith(other)
+    A --> CC : true / false
+  end
+  CC --> C : conflicting appointments
+  alt conflicts found
+    C --> V : conflict alert (names conflicting appointment)
+    V --> U : edit or save anyway?
+    alt user chooses "save anyway"
+      U -> V : save anyway
+      V -> C : confirmSave(appointment)
+      C -> DB : save(appointment)
+      DB --> C : saved
+      C --> V : success
+      V --> U : updated appointment list
+    else user chooses "edit"
+      U -> V : choose edit
+      V --> U : return to the form
+    end
+  else no conflict
+    C -> DB : save(appointment)
+    DB --> C : saved
+    C --> V : success
+    V --> U : updated appointment list
+  end
+end
+@enduml
+
+@startuml 5 Sequence Diagram Record Expense and Budget Alert
+title Sequence Diagram 3 - Record Expense and Budget Alert (UC15, UC16, UC17)
+skinparam shadowing false
+actor "Registered User" as U
+participant ":ExpenseView" as V
+participant ":ExpenseController" as C
+participant ":Expense" as E
+participant ":Budget" as B
+participant ":BudgetCalculator" as BC
+participant ":ThresholdAlert" as TA
+participant ":BudgetExceededAlert" as EA
+database ":Database" as DB
+
+U -> V : enter amount, date, category, description
+V -> C : addExpense(details)
+C -> E : <<create>> Expense(details)
+C -> E : validate(today)
+E --> C : valid?
+alt invalid field
+  C --> V : message naming the invalid field
+  V --> U : show error, keep other values
+else valid
+  C -> DB : save(expense)
+  C -> DB : findBudgets(userId)
+  DB --> C : budgets
+  C -> DB : findExpenses(userId)
+  DB --> C : expenses
+  loop for each budget
+    C -> B : matches(expense)
+    B --> C : true / false
+    opt budget matches (category and period)
+      C -> BC : totalExpenses(budget, expenses)
+      BC --> C : spent
+      C -> BC : percentUsed(budget, expenses)
+      BC --> C : percent (rounded, for display)
+      C -> BC : remaining(budget, expenses)
+      BC --> C : remaining amount
+      C -> BC : evaluateAlerts(budget, expenses)
+      BC -> B : isOpen()
+      B --> BC : open?
+      BC -> BC : exactPercentUsed(budget, expenses)
+      opt budget is open and exact percent >= thresholdPercent and alert not yet raised
+        BC -> TA : <<create>> ThresholdAlert(budget, spent, remaining)
+      end
+      opt budget is open and spent > budget amount and alert not yet raised
+        BC -> EA : <<create>> BudgetExceededAlert(budget, amountExceeded)
+      end
+      BC --> C : new alerts (possibly none)
+      opt new alerts exist
+        C -> DB : save(alerts)
+      end
+    end
+  end
+  C --> V : updated totals and any new alerts (within 3 seconds)
+  V --> U : show remaining budget; show notification and indicator if an alert was raised
+end
+@enduml
+
+@startuml 6 Sequence Diagram Event Reminder
+title Sequence Diagram 4 - Event Reminder Notification (UC12, UC20)
+skinparam shadowing false
+actor "System Clock" as CLK
+participant ":ReminderScheduler" as S
+participant ":Reminder" as R
+participant ":EventReminderNotification" as N
+database ":Database" as DB
+participant ":NotificationView" as V
+actor "Registered User" as U
+
+loop every minute
+  CLK -> S : checkDueReminders(now)
+  S -> DB : findUnsentReminders()
+  DB --> S : unsent reminders
+  loop for each unsent reminder
+    S -> R : isDue(now)
+    R --> S : due?
+    opt reminder is due
+      S -> N : <<create>> EventReminderNotification(eventTitle, eventDateTime)
+      S -> DB : save(notification)
+      S -> R : markSent()
+      S -> DB : save(reminder)
+      alt user is logged in
+        S -> V : showNotification(notification)
+        V --> U : in-app notification (within 1 minute)
+      else user is logged out
+        S -> DB : keep in notification list
+      end
+    end
+  end
+end
+
+... later: next login ...
+U -> V : open application (login)
+V -> DB : findUndismissedNotifications(userId)
+DB --> V : saved notifications
+V --> U : show saved reminders
+U -> V : dismiss(notification)
+V -> N : dismiss()
+V -> DB : save(notification)
+@enduml
+
+@startuml 7 Activity Diagram Register Account
+title Activity Diagram 1 - Register Account (UC1)
+skinparam shadowing false
+|Guest|
+start
+repeat
+  :Enter full name, email, password and confirmation;
+  |System|
+  :Check that all four fields are filled;
+  :Check email format and that it is not already registered;
+  :Check password rules (8+ characters, upper, lower, digit);
+  :Check that confirmation matches the password;
+  backward:Show error message listing the unmet rules;
+repeat while (All checks passed?) is (no) not (yes)
+:Hash the password with a salt;
+:Create and save the account;
+|Guest|
+:See success message;
+:Go to the login page;
+stop
+@enduml
+
+@startuml 8 Activity Diagram Add Appointment
+title Activity Diagram 2 - Add Appointment with Conflict Check (UC6, UC7)
+skinparam shadowing false
+|User|
+start
+repeat
+  |User|
+  :Enter or edit title, date, start time, end time\n(optional: location, notes);
+  |System|
+  if (Mandatory fields filled and\nend time after start time?) then (yes)
+    :Search the user's appointments for a time overlap;
+    if (Overlap found?) then (yes)
+      :Show conflict alert identifying\nthe conflicting appointment;
+      |User|
+      :Choose "edit" or "save anyway";
+      |System|
+    else (no)
+    endif
+  else (no)
+    :Show clear error message;
+  endif
+repeat while (Ready to save?) is ([invalid, or user chose edit]) not ([valid and no overlap, or save anyway])
+|System|
+:Save the appointment;
+:Show the updated appointment list;
+|User|
+:See the saved appointment;
+stop
+@enduml
+
+@startuml 9 Activity Diagram Record Expense
+title Activity Diagram 3 - Record Expense and Evaluate Alerts (UC15, UC16, UC17)
+skinparam shadowing false
+|User|
+start
+repeat
+  |User|
+  :Enter or correct amount, date, category, description;
+  |System|
+  backward:Show message naming the invalid field\nand keep the other values;
+repeat while (Amount > 0, date not in the future,\ncategory selected?) is (no) not (yes)
+:Save the expense;
+if (Matches at least one budget?) then (yes)
+  :Assign it to the matching budget(s);
+  :Recalculate total, remaining budget and percent used;
+  fork
+    if (Budget open, exact percent used >= threshold\nand alert not yet raised?) then (yes)
+      :Create Threshold Alert;
+    else (no)
+    endif
+  fork again
+    if (Budget open, spent > budget amount\nand alert not yet raised?) then (yes)
+      :Create Budget Exceeded Alert;
+    else (no)
+    endif
+  fork again
+    :Refresh the dashboard budget status;
+  end fork
+  if (Any alert created?) then (yes)
+    :Show in-app notification and indicator\n(within 3 seconds);
+  else (no)
+  endif
+else (no)
+endif
+|User|
+:See the saved expense, updated budget and any alerts;
+stop
+@enduml
+
+@startuml 10 Activity Diagram Create Event
+title Activity Diagram 4 - Create Event with Reminders (UC11, UC12)
+skinparam shadowing false
+|User|
+start
+repeat
+  |User|
+  :Enter or correct title, date and time, type, description;
+  :Select reminders (none, at event time,\n1 hour before, 1 day before);
+  |System|
+  backward:Show error identifying the field;
+repeat while (Title, date and time present\nand not in the past?) is (no) not (yes)
+:Save the event;
+if (Any reminder selected?) then (yes)
+  repeat
+    :Take the next selected reminder;
+    :Compute reminder time from the event time;
+    if (Reminder time already passed?) then (yes)
+      :Do not schedule it and inform the user;
+    else (no)
+      :Schedule the reminder;
+    endif
+  repeat while (More selected reminders?) is (yes) not (no)
+else (no)
+endif
+:Show confirmation;
+|User|
+:See the event in the upcoming events list;
+stop
+@enduml
+
+@startuml 11 State Transition Diagram Task
+title State Transition Diagram 1 - Task
+skinparam shadowing false
+hide empty description
+[*] --> ToDo : create task
+ToDo --> InProgress : user starts work
+InProgress --> ToDo : user changes status
+ToDo --> Completed : user marks completed
+InProgress --> Completed : user marks completed
+Completed --> InProgress : user reopens [BR-T1]
+Completed --> ToDo : user reopens [BR-T1]
+ToDo --> Overdue : due date (and time, if set) passed\n/ system clock
+InProgress --> Overdue : due date (and time, if set) passed\n/ system clock
+Overdue --> InProgress : user changes status\n[due date moved to the future]
+Overdue --> ToDo : user changes status\n[due date moved to the future]
+Overdue --> Completed : user marks completed
+ToDo --> [*] : delete (confirmed)
+InProgress --> [*] : delete (confirmed)
+Completed --> [*] : delete (confirmed)
+Overdue --> [*] : delete (confirmed)
+state "To Do" as ToDo
+state "In Progress" as InProgress
+@enduml
+
+@startuml 12 State Transition Diagram Budget
+title State Transition Diagram 2 - Budget
+skinparam shadowing false
+hide empty description
+[*] --> Open : create budget\n[valid fields and no same-category overlap, end >= today]
+[*] --> Closed : create budget\n[valid fields and no same-category overlap, end < today]
+state Open {
+  [*] --> Normal
+  Normal --> ThresholdReached : [exact percent >= threshold and spent <= amount]\n/ create Threshold Alert if not yet raised
+  ThresholdReached --> Overspent : [spent > amount]\n/ create Budget Exceeded Alert if not yet raised
+  Normal --> Overspent : [spent > amount in one step]\n/ create both alerts if not yet raised
+  ThresholdReached --> Normal : expense or budget edited, or expense deleted\n[exact percent < threshold] / clear alert
+  Overspent --> ThresholdReached : expense or budget edited, or expense deleted\n[spent <= amount and exact percent >= threshold]\n/ clear exceeded alert
+  Overspent --> Normal : expense or budget edited, or expense deleted\n[spent <= amount and exact percent < threshold]\n/ clear alerts
+}
+Open --> Closed : [end date < today]\n/ system clock or budget save
+Open --> [*] : delete budget (confirmed)
+Closed --> [*] : delete budget (confirmed)
+@enduml
+
+@startuml 13 Phase 3 System Architecture MVC
+title Phase 3 System Architecture - Web MVC & Subsystem Components
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam RoundCorner 10
+
+actor "User\n(Web Browser)" as Browser
+actor "System Clock\n(before_request)" as Clock
+
+package "Presentation Layer - VIEW" #F3ECFF {
+  component "Jinja2 HTML Templates\n(templates/*.html)" as Views
+  component "Stylesheet\n(static/style.css)" as CSS
+  Views ..> CSS : uses
+}
+
+package "Control Layer - CONTROLLER" #EAE0FF {
+  component "Flask App Entry & Guard\n(app.py)" as AppGuard
+  component "AuthController\n(auth_controller.py)" as AuthC
+  component "PlannerController\n(appointment, task, goal, event routes)" as PlanC
+  component "FinanceController\n(budget, category, expense routes)" as FinC
+  component "DashboardController\n(dashboard_controller.py)" as DashC
+
+  AppGuard --> AuthC
+  AppGuard --> PlanC
+  AppGuard --> FinC
+  AppGuard --> DashC
+}
+
+package "Business & Data Layer - MODEL" #E3F9EC {
+  component "Auth & Session Domain\n(User, Session)" as AuthM
+  component "Planner Domain & Services\n(PlannerItem, Appointment, Task,\nGoal, Event, Reminder,\nConflictChecker, ReminderScheduler)" as PlanM
+  component "Finance Domain & Calculator\n(Category, Budget, Expense,\nBudgetCalculator)" as FinM
+  component "Notification Hierarchy\n(Notification + 3 Subclasses)" as NotifM
+
+  component "<<interface>>\nStorageInterface\n(SOLID - DIP Abstraction)" as IStore #E8F4FF
+  component "Database\n(JSON Persistence)" as DB
+  component "MemoryDatabase\n(In-Memory Persistence)" as MemDB
+  database "JSON File\n(app_data.json)" as JSONFile
+
+  IStore <|.. DB
+  IStore <|.. MemDB
+  DB --> JSONFile : reads / writes
+}
+
+Browser --> AppGuard : HTTP GET / POST
+Clock --> AppGuard : triggers overdue, close & reminders
+Views --> Browser : HTML Response
+
+AuthC ..> Views : renders
+PlanC ..> Views : renders
+FinC ..> Views : renders
+DashC ..> Views : renders
+
+AuthC --> AuthM
+PlanC --> PlanM
+FinC --> FinM
+FinC --> NotifM
+DashC --> FinM
+DashC --> PlanM
+DashC --> NotifM
+AppGuard --> PlanM
+
+AuthC --> IStore
+PlanC --> IStore
+FinC --> IStore
+DashC --> IStore
+AppGuard --> IStore
+@enduml
+
+@startuml 14 Phase 3 Refined Class Diagram MVC and SOLID
+title Phase 3 Refined Class Diagram - MVC Architecture & SOLID Principles
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam RoundCorner 10
+
+package "VIEW Package (templates and static CSS)" #F3ECFF {
+  class BaseTemplate {
+    +top_bar
+    +flash_messages
+    +unread_notifications_count: int
+  }
+  class AuthAndProfileViews {
+    +login_page
+    +register_page
+    +profile_page
+  }
+  class PlannerViews {
+    +appointments_page
+    +tasks_page
+    +goals_page
+    +events_page
+  }
+  class FinanceAndDashboardViews {
+    +budgets_page
+    +expenses_page
+    +dashboard_page
+    +summaries_page
+    +notifications_page
+  }
+  BaseTemplate <|-- AuthAndProfileViews
+  BaseTemplate <|-- PlannerViews
+  BaseTemplate <|-- FinanceAndDashboardViews
+}
+
+package "CONTROLLER Package (Flask app and controllers)" #EAE0FF {
+  class FlaskApp {
+    -PUBLIC_PAGES: List<String>
+    +create_app(db_or_path): Flask
+    +check_clock_and_session(): void
+    +money_filter(value): String
+    +share_user(): dict
+    +access_denied(err): String
+  }
+  class ControllerHelpers <<utility>> {
+    +get_db(): StorageInterface
+    +get_now(): DateTime
+    +today_str(): String
+    +current_user(): User
+    +to_int(text): int
+    +run_system_clock(db, now): List<Notification>
+    +remove_budget_alerts(db, budget_id, alert_type): void
+    +refresh_budgets(db, user_id, now): List<Notification>
+    +budget_info(db, budget, expenses): dict
+    +period_dates(period, start_text, end_text, today): tuple
+  }
+  class AuthController {
+    +auth_bp: Blueprint
+    -LOGIN_ERROR: String
+    +home()
+    +register()
+    +login()
+    +logout()
+    +profile()
+    +change_password()
+  }
+  class PlannerController {
+    +planner_bp: Blueprint
+    +list_appointments() / +save_appointment() / +delete_appointment()
+    +list_tasks() / +save_task() / +change_task_status() / +delete_task()
+    +list_goals() / +save_goal() / +update_goal_progress() / +delete_goal()
+    +list_events() / +save_event() / +delete_event()
+    -render_appointments(form_appt, err_list, found_conflicts)
+    -render_tasks(form_task, err_list, found_conflicts)
+    -show_events(form_ev, issues, picked_offsets)
+    -appt_order(item) / -task_order(item) / -sort_by_event_time(ev)
+  }
+  class FinanceController {
+    +finance_bp: Blueprint
+    +list_budgets() / +save_budget() / +delete_budget()
+    +add_category() / +rename_category() / +delete_category()
+    +list_expenses() / +save_expense() / +delete_expense()
+    -render_budgets_view(form_obj, msgs, raw_amount, raw_threshold)
+    -render_expenses_view(form_obj, msgs, raw_amount)
+    -flash_matching_budgets(db, user, expense)
+    -sort_newest_expense(record)
+  }
+  class DashboardController {
+    +dashboard_bp: Blueprint
+    +dashboard()
+    +summaries()
+    +list_notifications()
+    +dismiss_notification()
+    -appt_time_key(appt) / -event_time_key(event) / -task_due_key(task)
+  }
+  FlaskApp *-- AuthController
+  FlaskApp *-- PlannerController
+  FlaskApp *-- FinanceController
+  FlaskApp *-- DashboardController
+  FlaskApp ..> ControllerHelpers : uses
+  AuthController ..> ControllerHelpers : uses
+  PlannerController ..> ControllerHelpers : uses
+  FinanceController ..> ControllerHelpers : uses
+  DashboardController ..> ControllerHelpers : uses
+}
+
+package "MODEL Package (models)" #E3F9EC {
+  abstract class StorageInterface <<DIP Abstraction>> {
+    +last_id: int
+    +users: List<User>
+    +sessions: List<Session>
+    +appointments: List<Appointment>
+    +tasks: List<Task>
+    +goals: List<Goal>
+    +events: List<Event>
+    +categories: List<Category>
+    +budgets: List<Budget>
+    +expenses: List<Expense>
+    +notifications: List<Notification>
+    +{abstract} load(): void
+    +{abstract} save(): void
+    +next_id(): int
+    +ensure_default_categories(): void
+    +export_data(): dict
+    +import_data(data): void
+    +find_user_by_email(email): User
+    +find_user_by_id(user_id): User
+    +find_session(session_id): Session
+    +end_all_user_sessions(user_id): void
+    +user_items(collection, user_id): List
+    +find_appointments(user_id, date): List<Appointment>
+    +find_budgets(user_id): List<Budget>
+    +find_expenses(user_id): List<Expense>
+    +find_owned(collection, id_attr, item_id, user_id)
+    +user_categories(user_id): List<Category>
+    +find_category(category_id, user_id): Category
+    +category_name(category_id): String
+    +find_undismissed_notifications(user_id): List<Notification>
+  }
+  class Database {
+    +file_path: String
+    +load(): void
+    +save(): void
+  }
+  class MemoryDatabase {
+    +snapshot: dict
+    +load(): void
+    +save(): void
+  }
+  StorageInterface <|-- Database
+  StorageInterface <|-- MemoryDatabase
+
+  class ModelHelpers <<utility>> {
+    +TIME_FORMAT: String
+    +CURRENCIES: List<String>
+    +DEFAULT_CATEGORIES: List<String>
+    +is_valid_date(text): boolean
+    +is_valid_time(text): boolean
+    +is_valid_email(text): boolean
+    +check_password_rules(password): List<String>
+    +hash_password(password, salt): String
+    +is_plain_digits(text): boolean
+    +parse_amount(text): Decimal
+    +parse_threshold(text): int
+    +read_date(text): Date
+    +format_money(amount): String
+    +notification_from_dict(data): Notification
+  }
+
+  enum Priority {
+    HIGH
+    MEDIUM
+    LOW
+    {static} ALL: List<String>
+  }
+  enum TaskStatus {
+    TO_DO
+    IN_PROGRESS
+    COMPLETED
+    OVERDUE
+    {static} ALL: List<String>
+    {static} USER_CAN_CHOOSE: List<String>
+  }
+  enum GoalStatus {
+    ACTIVE
+    COMPLETED
+  }
+  enum EventType {
+    PERSONAL
+    SOCIAL
+    {static} ALL: List<String>
+  }
+  enum ReminderOffset {
+    AT_EVENT_TIME
+    ONE_HOUR_BEFORE
+    ONE_DAY_BEFORE
+    {static} ALL: List<String>
+  }
+  enum PeriodType {
+    WEEKLY
+    MONTHLY
+    CUSTOM
+    {static} ALL: List<String>
+  }
+  enum BudgetStatus {
+    NORMAL
+    THRESHOLD_REACHED
+    OVERSPENT
+    CLOSED
+  }
+
+  class User <<Encapsulation>> {
+    +user_id: int
+    +full_name: String
+    +email: String
+    +phone: String
+    +date_of_birth: String
+    +currency: String
+    -__password_hash: String
+    -__salt: String
+    -__failed_attempts: int
+    -__locked_until: String
+    +register(name, email, pw, confirm): List<String>
+    +verify_password(pw): boolean
+    +get_password_hash(): String
+    +get_failed_attempts(): int
+    +is_locked(now): boolean
+    +remaining_lock_minutes(now): int
+    +record_failed_attempt(): void
+    +lock(now): void
+    +reset_failed_attempts(): void
+    +update_profile(name, phone, dob, currency, today): List<String>
+    +change_password(current, new_pw, confirm): List<String>
+    +to_dict(): dict
+    +{static} from_dict(data): User
+  }
+  class Session {
+    +session_id: String
+    +user_id: int
+    +started_at: String
+    +last_activity_at: String
+    +active: boolean
+    +{static} start(user, now): Session
+    +touch(now): void
+    +is_expired(now): boolean
+    +end(): void
+    +to_dict(): dict
+    +{static} from_dict(data): Session
+  }
+
+  abstract class PlannerItem <<OCP / LSP / ISP>> {
+    +item_id: int
+    +user_id: int
+    +title: String
+    +description: String
+    +belongs_to(user: User): boolean
+    +{abstract} validate(now): List<String>
+    +{abstract} describe(): String
+    +{abstract} to_dict(): dict
+  }
+  class Appointment {
+    +date: String
+    +start_time: String
+    +end_time: String
+    +location: String
+    +notes: String
+    +validate(now): List<String>
+    +overlaps_with(other): boolean
+    +start_datetime(): DateTime
+    +describe(): String
+    +to_dict(): dict
+    +{static} from_dict(row): Appointment
+  }
+  class Task {
+    +due_date: String
+    +due_time: String
+    +priority: Priority
+    -__status: TaskStatus
+    +get_status(): TaskStatus
+    +has_due_time(): boolean
+    +validate(now): List<String>
+    +is_past_due(now): boolean
+    +change_status(new_status, now): boolean
+    +mark_overdue_if_past(now): void
+    +describe(): String
+    +to_dict(): dict
+    +{static} from_dict(row): Task
+  }
+  class Goal {
+    +target_date: String
+    -__progress: int
+    -__status: GoalStatus
+    +get_progress(): int
+    +get_status(): GoalStatus
+    +validate(now): List<String>
+    +update_progress(value): boolean
+    +describe(): String
+    +to_dict(): dict
+    +{static} from_dict(info): Goal
+  }
+  class Event {
+    +event_date: String
+    +event_time: String
+    +event_type: EventType
+    +reminders: List<Reminder>
+    +get_datetime(): DateTime
+    +is_past(now): boolean
+    +validate(now): List<String>
+    +add_reminder(offset, now, reminder_id): boolean
+    +recalculate_reminders(offsets, now): List
+    +describe(): String
+    +to_dict(): dict
+    +{static} from_dict(info): Event
+  }
+  class Reminder {
+    +reminder_id: int
+    +offset: ReminderOffset
+    +fire_at: String
+    +sent: boolean
+    +compute_fire_at(event_time): DateTime
+    +is_due(now): boolean
+    +mark_sent(): void
+    +to_dict(): dict
+    +{static} from_dict(info): Reminder
+  }
+
+  class Category {
+    +category_id: int
+    +user_id: int
+    +name: String
+    +is_default: boolean
+    +rename(new_name): boolean
+    +has_expenses(expenses): boolean
+    +to_dict(): dict
+    +{static} from_dict(record): Category
+  }
+  class Budget {
+    +budget_id: int
+    +user_id: int
+    +name: String
+    +amount: Decimal
+    +period_type: PeriodType
+    +start_date: String
+    +end_date: String
+    +category_id: int (optional)
+    +threshold_percent: int
+    +status: BudgetStatus
+    +validate(): List<String>
+    +overlaps(other): boolean
+    +matches(expense): boolean
+    +is_open(): boolean
+    +close(): void
+    +close_if_ended(today): void
+    +to_dict(): dict
+    +{static} from_dict(record): Budget
+  }
+  class Expense {
+    +expense_id: int
+    +user_id: int
+    +amount: Decimal
+    +date: String
+    +category_id: int
+    +description: String
+    +validate(today): List<String>
+    +to_dict(): dict
+    +{static} from_dict(record): Expense
+  }
+
+  abstract class Notification <<OCP / LSP / ISP>> {
+    +notification_id: int
+    +user_id: int
+    +created_at: String
+    +dismissed: boolean
+    +message: String
+    +dismiss(): void
+    +{abstract} build_message(): String
+    +{abstract} get_kind(): String
+    +{abstract} to_dict(): dict
+  }
+  class EventReminderNotification {
+    +event_title: String
+    +event_date_time: String
+    +reminder_id: int
+    +build_message(): String
+    +get_kind(): String
+    +to_dict(): dict
+  }
+  class ThresholdAlert {
+    +budget_id: int
+    +budget_name: String
+    +amount_spent: Decimal
+    +amount_remaining: Decimal
+    +threshold_percent: int
+    +build_message(): String
+    +get_kind(): String
+    +to_dict(): dict
+  }
+  class BudgetExceededAlert {
+    +budget_id: int
+    +budget_name: String
+    +amount_exceeded: Decimal
+    +build_message(): String
+    +get_kind(): String
+    +to_dict(): dict
+  }
+
+  class ConflictChecker <<SRP>> {
+    +back_to_back_is_conflict: boolean
+    +find_appointment_conflicts(candidate, existing)
+    +find_task_conflicts(task, appointments, tasks)
+  }
+  class BudgetCalculator <<SRP>> {
+    +decimal_places: int
+    +total_expenses(budget, expenses): Decimal
+    +remaining(budget, expenses): Decimal
+    +exact_percent_used(budget, expenses): Decimal
+    +percent_used(budget, expenses): int
+    +evaluate_alerts(budget, expenses, now): List<Notification>
+  }
+  class ReminderScheduler <<SRP>> {
+    +check_interval_minutes: int
+    +check_due_reminders(events, now): List<Notification>
+  }
+
+  User "1" -- "0..*" Session : opens
+  User "1" *-- "0..*" PlannerItem : owns
+  User "1" *-- "0..*" Budget : owns
+  User "1" *-- "0..*" Expense : owns
+  User "0..1" -- "0..*" Category : defines (custom)
+  User "1" *-- "0..*" Notification : receives
+  PlannerItem <|-- Appointment
+  PlannerItem <|-- Task
+  PlannerItem <|-- Goal
+  PlannerItem <|-- Event
+  Event "1" *-- "0..3" Reminder : has
+  Expense "*" -- "1" Category : classified as
+  Budget "*" -- "0..1" Category : limits
+  Budget "*" -- "*" Expense : matched by
+  Notification <|-- EventReminderNotification
+  Notification <|-- ThresholdAlert
+  Notification <|-- BudgetExceededAlert
+  ThresholdAlert "*" -- "1" Budget : about
+  BudgetExceededAlert "*" -- "1" Budget : about
+  EventReminderNotification "*" -- "1" Reminder : raised by
+  ConflictChecker --> Appointment : checks
+  ConflictChecker --> Task : checks
+  BudgetCalculator --> Budget : calculates
+  BudgetCalculator --> Expense : sums
+  BudgetCalculator ..> ThresholdAlert : <<create>>
+  BudgetCalculator ..> BudgetExceededAlert : <<create>>
+  ReminderScheduler --> Reminder : checks
+  ReminderScheduler ..> EventReminderNotification : <<create>>
+  Task --> Priority
+  Task --> TaskStatus
+  Goal --> GoalStatus
+  Event --> EventType
+  Reminder --> ReminderOffset
+  Budget --> PeriodType
+  Budget --> BudgetStatus
+}
+
+AuthController ..> AuthAndProfileViews : renders
+PlannerController ..> PlannerViews : renders
+FinanceController ..> FinanceAndDashboardViews : renders
+DashboardController ..> FinanceAndDashboardViews : renders
+
+FlaskApp --> StorageInterface : depends on abstraction (DIP)
+FlaskApp ..> Database : creates default (composition root)
+ControllerHelpers --> StorageInterface : get_db()
+ControllerHelpers --> BudgetCalculator : refresh_budgets, budget_info
+ControllerHelpers --> ReminderScheduler : run_system_clock
+AuthController --> User
+AuthController --> Session
+PlannerController --> PlannerItem
+PlannerController --> ConflictChecker
+FinanceController --> Budget
+FinanceController --> Expense
+FinanceController --> Category
+FinanceController --> BudgetCalculator
+FinanceController ..> ThresholdAlert : refresh details
+FinanceController ..> BudgetExceededAlert : refresh details
+DashboardController --> Notification
+DashboardController ..> ReminderScheduler : check_interval_minutes
+@enduml
